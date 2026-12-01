@@ -1,0 +1,11 @@
+.git
+node_modules
+dist
+.angular
+.env
+.env.*
+!.env.example
+data
+test-results
+playwright-report
+*.log

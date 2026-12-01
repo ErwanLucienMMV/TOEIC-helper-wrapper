@@ -1,0 +1,14 @@
+{
+  "name": "@reading-studio/web",
+  "private": true,
+  "scripts": { "build": "ng build" },
+  "dependencies": {
+    "@angular/common": "^21.2.0",
+    "@angular/compiler": "^21.2.0",
+    "@angular/core": "^21.2.0",
+    "@angular/forms": "^21.2.0",
+    "@angular/platform-browser": "^21.2.0",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": { "@angular/build": "^21.2.0", "@angular/cli": "^21.2.0", "@angular/compiler-cli": "^21.2.0" }
+}

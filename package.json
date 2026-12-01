@@ -1,0 +1,18 @@
+{
+  "name": "toeic-reading-studio",
+  "private": true,
+  "workspaces": ["api", "web"],
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "build": "npm run build -w api && npm run build -w web",
+    "test": "tsc -p api/tsconfig.test.json && node --test dist/test/api/test/*.test.js",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": { "zod": "^4.3.6" },
+  "devDependencies": {
+    "@playwright/test": "^1.58.2",
+    "@types/node": "^24.10.0",
+    "tsx": "^4.21.0",
+    "typescript": "~5.9.3"
+  }
+}

@@ -1,0 +1,11 @@
+FROM node:24-bookworm-slim
+WORKDIR /app
+COPY package*.json ./
+COPY api/package.json api/package.json
+COPY web/package.json web/package.json
+RUN npm ci && npx playwright install --with-deps chromium
+COPY api api
+COPY shared shared
+COPY tests tests
+COPY playwright.config.ts ./
+CMD ["sh", "-c", "npm test && npm run test:e2e"]

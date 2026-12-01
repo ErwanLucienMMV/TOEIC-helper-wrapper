@@ -1,0 +1,72 @@
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="app-shell">
+  <aside class="sidebar" aria-label="Reading Room">
+    <a class="brand" href="/" aria-label="Reading Room home"><span class="brand-icon" aria-hidden="true">▥</span><span>reading room<span class="brand-subtitle">YOUR DAILY ENGLISH PRACTICE</span></span></a>
+    <div class="sidebar-section">YOUR WORKSPACE</div>
+    <div class="nav-current"><span aria-hidden="true">▤</span> Reading practice <span class="nav-dot"></span></div>
+    <div class="sidebar-note"><span class="note-icon" aria-hidden="true">✦</span><h2>Small sessions.<br>Steady progress.</h2><p>A few focused minutes can make a difference. Take your time and notice what you learn.</p></div>
+    <div class="sidebar-bottom"><span class="local-icon" aria-hidden="true">◈</span><div>Made for your practice<small>Personal · Single learner</small></div></div>
+  </aside>
+
+  <div class="workspace">
+    <header class="topbar"><span>TOEIC <span class="topbar-slash">/</span> <strong>Reading practice</strong></span><span class="personal-badge">Your personal study space</span></header>
+    <main id="main">
+      @if (storageWarning()) { <div class="notice" role="status">{{ storageWarning() }}</div> }
+      @if (error()) {
+        <div class="error-box" role="alert"><div><strong>Let’s try that again.</strong><p>{{ error() }}</p></div><div class="error-actions"><button class="button secondary" (click)="retry()" [disabled]="busy()">Retry</button><button class="text-button" (click)="newLesson()" [disabled]="busy()">New lesson</button></div></div>
+      }
+      @if (loading()) {
+        <section class="state-panel" aria-live="polite"><div class="spinner"></div><h1 id="view-heading" tabindex="-1">Opening your workspace…</h1><p>Restoring your lesson and saved answers.</p></section>
+      } @else if (!attempt()) {
+        <div class="page-eyebrow"><span class="small-line"></span> MAKE ROOM FOR A LITTLE PROGRESS</div>
+        <section class="setup-grid">
+          <div class="welcome"><h1 id="view-heading" tabindex="-1">A fresh page.<br>A little more <em>confidence.</em></h1><p class="lead">Build your English reading skills, one focused session at a time. Choose your practice and settle in.</p>
+            <div class="session-facts"><div><strong>{{ mode === 'mixed' ? 6 : 4 }}</strong><span>questions</span></div><div><strong>{{ mode === 'mixed' ? 2 : 1 }}</strong><span>reading {{ mode === 'mixed' ? 'parts' : 'part' }}</span></div><div><strong>At your pace</strong><span>no time limit</span></div></div>
+            <div class="welcome-caption"><span aria-hidden="true">✧</span> Understand the answer. Learn from the details.</div>
+          </div>
+          <section class="setup-card" aria-labelledby="setup-title"><div class="card-eyebrow">LET’S GET STARTED</div><h2 id="setup-title">Make this session yours</h2><p>A short practice, with space to think.</p>
+            <label class="field-label" for="mode">Lesson type</label><select id="mode" [(ngModel)]="mode" [disabled]="busy()"><option value="mixed">Mixed practice · Parts 5 &amp; 7</option><option value="part5">Part 5 · Incomplete sentences</option><option value="part7">Part 7 · Reading comprehension</option></select>
+            <fieldset class="difficulty"><legend>Difficulty</legend><div class="segmented"><label [class.selected]="difficulty === 'standard'"><input type="radio" name="difficulty" value="standard" [(ngModel)]="difficulty" [disabled]="busy()">Standard</label><label [class.selected]="difficulty === 'challenging'"><input type="radio" name="difficulty" value="challenging" [(ngModel)]="difficulty" [disabled]="busy()">Challenging</label></div></fieldset>
+            <p class="difficulty-hint">{{ difficulty === 'standard' ? 'Everyday workplace English and clear, focused questions.' : 'Nuanced language, closer distractors, and paired reading.' }}</p>
+            <button class="button primary full" (click)="generate()" [disabled]="busy()">@if (busy()) { <span class="mini-spinner"></span> Preparing your lesson… } @else { Prepare lesson }</button><p class="card-footnote">Your timer starts only when you’re ready.</p>
+          </section>
+        </section>
+        <section class="how-it-works" aria-labelledby="how-title"><div class="section-heading"><h2 id="how-title">A simple rhythm for better reading</h2><span>LESS PRESSURE. MORE UNDERSTANDING.</span></div><div class="how-grid"><article><span class="step-icon" aria-hidden="true">▤</span><h3>Read &amp; choose</h3><p>Work through original workplace questions. There’s no rush.</p></article><article><span class="step-icon" aria-hidden="true">✎</span><h3>Notice your thinking</h3><p>Mark unsure answers and add your reasoning whenever it helps.</p></article><article><span class="step-icon" aria-hidden="true">◎</span><h3>Learn from the review</h3><p>See clear explanations, distractor notes, and evidence from the text.</p></article></div></section>
+      } @else if (attempt()!.status === 'ready') {
+        <section class="ready-panel"><div class="ready-emblem" aria-hidden="true">✓</div><div class="card-eyebrow">ALL SET WHEN YOU ARE</div><h1 id="view-heading" tabindex="-1">Your next small step<br>is ready.</h1><p>{{ attempt()!.title }}</p><div class="ready-details"><span>{{ lessonLabel(attempt()!.mode) }}</span><span>{{ attempt()!.questionCount }} questions</span><span class="capitalize">{{ attempt()!.difficulty }}</span></div><div class="ready-note">The questions are tucked away until you start.<br>Your timer will begin then. Take as long as you need.</div><button class="button primary" (click)="start()" [disabled]="busy()">{{ busy() ? 'Opening lesson…' : 'Start lesson' }}</button><button class="text-button" (click)="newLesson()" [disabled]="busy()">Choose a different lesson</button></section>
+      } @else if (active(); as lesson) {
+        @if (result(); as result) {
+          <div class="page-eyebrow"><span class="small-line"></span> A SESSION WELL SPENT</div>
+          <section class="result-overview"><div><h1 id="view-heading" tabindex="-1">Every answer is<br>a chance to <em>learn.</em></h1><p class="lead">Your review is ready. Take a closer look at what clicked<br class="desktop-break"> and where there’s room to grow.</p><button class="button primary" (click)="newLesson()">New lesson</button></div><div class="score-card"><span class="card-eyebrow">YOUR RAW SCORE</span><strong class="score">{{ result.correctCount }}<span>/ {{ result.totalCount }}</span></strong><div class="score-rule"></div><span class="score-time">{{ duration(result.elapsedMs) }} <small>elapsed</small></span><span class="score-caption">Practice score · not an official TOEIC score</span></div></section>
+          <div class="review-title"><h2>Your question-by-question review</h2><p>Explanations cover the questions and options. Your reasoning is saved for your own reflection.</p></div>
+        } @else {
+          <div class="lesson-heading"><div><div class="page-eyebrow">{{ lessonLabel(lesson.mode) }}</div><h1 id="view-heading" tabindex="-1">A little focus goes a long way.</h1><p>Read carefully. Trust your thinking. There’s no time limit.</p></div><div class="timer"><span>ELAPSED TIME</span><strong data-testid="timer">{{ duration(elapsed()) }}</strong></div></div>
+          <div class="progress-panel"><div><strong>{{ answered() }} of {{ lesson.questionCount }} answered</strong><span aria-live="polite">{{ unanswered() }} unanswered</span></div><progress [value]="answered()" [max]="lesson.questionCount" aria-label="Questions answered"></progress><nav aria-label="Jump to question">@for (q of lesson.questions; track q.id; let i = $index) { <a [href]="'#question-' + q.id" [class.complete]="answers()[q.id]?.selectedOptionId" [attr.aria-label]="'Question ' + (i + 1) + (answers()[q.id]?.selectedOptionId ? ', answered' : ', unanswered')">{{ i + 1 }}</a> }</nav><span class="draft-label">Draft saved in this browser</span></div>
+        }
+        <div class="questions-list">
+        @for (question of lesson.questions; track question.id; let index = $index) {
+          <section class="question-card" [id]="'question-' + question.id" [attr.aria-labelledby]="'prompt-' + question.id">
+            <div class="question-topline"><span class="question-number">QUESTION {{ index + 1 }} <span>/ {{ lesson.questionCount }}</span></span><span class="part-tag">{{ question.part === 'part5' ? 'Part 5 · Incomplete sentences' : 'Part 7 · Reading comprehension' }}</span></div>
+            @if (question.passageIds.length) { <div class="passages">@for (pid of question.passageIds; track pid) { @for (passage of lesson.passages; track passage.id) { @if (passage.id === pid) { <article class="passage"><h3>{{ passage.title }}</h3><p>{{ passage.text }}</p></article> } } }</div> }
+            <h2 class="question-prompt" [id]="'prompt-' + question.id">{{ question.prompt }}</h2>
+            @if (!result()) {
+              <fieldset class="options" [attr.aria-labelledby]="'prompt-' + question.id" [disabled]="busy()">@for (option of question.options; track option.id) { <label class="option" [class.chosen]="answers()[question.id]?.selectedOptionId === option.id"><input type="radio" [name]="question.id" [value]="option.id" [checked]="answers()[question.id]?.selectedOptionId === option.id" (change)="choose(question.id, option.id)"><span class="option-letter">{{ option.id }}</span><span>{{ option.text }}</span></label> }</fieldset>
+              <div class="reflection"><label class="guess-label"><input type="checkbox" [checked]="answers()[question.id]?.guessed ?? false" (change)="change(question.id, {guessed: $any($event.target).checked})" [disabled]="busy()">I guessed / I’m unsure</label><label class="reasoning-label" [for]="'reasoning-' + question.id">Explain your reasoning <span>Optional</span></label><textarea [id]="'reasoning-' + question.id" rows="2" maxlength="2000" placeholder="What helped you choose this answer?" [value]="answers()[question.id]?.reasoning ?? ''" (input)="change(question.id, {reasoning: $any($event.target).value})" [disabled]="busy()"></textarea><span class="character-count">{{ answers()[question.id]?.reasoning?.length ?? 0 }} / 2,000</span></div>
+            } @else { @if (item(question.id); as feedback) {
+              <div class="feedback-badges"><span class="answer-badge" [class.correct]="feedback.isCorrect">{{ feedback.isCorrect ? '✓ Correct' : feedback.selectedOptionId ? 'Incorrect' : 'Unanswered' }}</span>@if (feedback.guessed) { <span class="unsure-badge">Flagged as unsure</span> }</div>
+              <div class="answer-comparison"><div><span class="feedback-label">YOUR ANSWER</span><p [class.wrong-text]="!feedback.isCorrect">{{ optionText(question, feedback.selectedOptionId) }}</p></div><div><span class="feedback-label">CORRECT ANSWER</span><p class="correct-text">{{ optionText(question, feedback.correctOptionId) }}</p></div></div>
+              <div class="feedback-grid"><div class="explanation"><h3>Why this answer works</h3><p>{{ feedback.explanation }}</p><h3>A closer look at the options</h3><p>{{ feedback.distractorNotes }}</p></div><div class="your-reasoning"><h3>Your reasoning</h3><p>{{ feedback.reasoning || 'You didn’t add a note for this question.' }}</p><small>For your reflection · not evaluated by AI</small></div></div>
+              @if (feedback.evidence.length) { <div class="evidence"><h3>In the text</h3>@for (e of feedback.evidence; track $index) { <blockquote>{{ e.quote }}<cite>{{ passageTitle(e.passageId) }}</cite></blockquote> }</div> }
+            } }
+          </section>
+        }
+        </div>
+        @if (!result()) {
+          <div class="submit-panel"><div><h2>Ready to reflect?</h2><p>{{ unanswered() ? unanswered() + ' questions are still unanswered.' : 'You’ve answered every question. Your review is one click away.' }}</p></div><button class="button primary" (click)="submit()" [disabled]="busy()">{{ busy() ? 'Saving your result…' : 'Submit answers' }}</button></div>
+        } @else { <div class="end-note"><span aria-hidden="true">✦</span><p>A little more understanding than when you started.</p><button class="button secondary" (click)="newLesson()">New lesson</button></div> }
+      }
+      <footer class="page-footer"><span>READING ROOM</span><span>Independent TOEIC-style practice. Not affiliated with ETS.</span></footer>
+    </main>
+  </div>
+</div>
+@if (confirming()) { <div class="modal-backdrop"><section class="confirmation" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-description" (keydown.escape)="confirming.set(false)" (keydown.tab)="$event.preventDefault(); ($any($event.target).id === 'confirm-submit' ? cancelConfirm : confirmSubmit).focus()"><span class="modal-symbol" aria-hidden="true">?</span><h2 id="confirm-title">Leave a little unfinished?</h2><p id="confirm-description">{{ unanswered() }} {{ unanswered() === 1 ? 'question is' : 'questions are' }} unanswered. Blank answers count as incorrect. You can review your answers or submit now.</p><div class="modal-actions"><button #cancelConfirm id="cancel-confirm" class="button secondary" (click)="confirming.set(false)">Keep practicing</button><button #confirmSubmit id="confirm-submit" class="button primary" (click)="submit()">Submit anyway</button></div></section></div> }

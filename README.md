@@ -1,0 +1,46 @@
+# Reading Room
+
+A personal TOEIC Reading practice app: Angular 21, NestJS 11, shared Zod runtime schemas, and volume-backed SQLite. Original practice material, not an official ETS product.
+
+## Launch
+
+Install and start Docker Desktop with Linux containers. No host Node.js installation is needed.
+
+```powershell
+Copy-Item .env.example .env
+docker compose up --build
+```
+
+Open **http://127.0.0.1:8080**. On macOS/Linux, use `cp .env.example .env` for the first command. Defaults work without a `.env` too.
+
+- **Fixture mode:** keep `QUESTION_PROVIDER=fixture`. All six mode/difficulty combinations work without credentials or runtime internet access after building. Fixtures are a small, repeatable practice set; new lessons reuse their content.
+- **OpenAI mode:** set `QUESTION_PROVIDER=openai`, a real `OPENAI_API_KEY`, and `OPENAI_MODEL` in your ignored `.env`. The example model is `gpt-4.1-mini`; choose a model available to your account that supports the Responses API and Structured Outputs. Run `docker compose up --build` again after changes. Only generation requires an internet connection.
+
+The timer starts when you click **Start lesson**, with no time limit. Answers, unsure flags, and optional reasoning save in your browser during practice. Submit to save a permanent local result and review explanations, distractor notes, and exact Part 7 evidence. Blank answers require confirmation and count as incorrect. The displayed score is a raw practice score, not a scaled TOEIC estimate.
+
+`docker compose down` stops the app and preserves lessons/results. Restart with `docker compose up`. The named `reading_data` volume holds `/data/reading.sqlite`. Deleting that volume deletes the saved server data. Browser drafts belong to the origin and browser profile you use; consistently use `127.0.0.1:8080`.
+
+## Privacy and architecture
+
+Exactly two Compose services run: `web` serves the production frontend using Nginx and proxies `/api/` to `api`; the API has no published host port. Only `127.0.0.1:8080` is exposed. This is a local, single-user app with no authentication.
+
+Only the API reads the OpenAI environment variables. `.env` and runtime data are ignored by Git and excluded from Docker build contexts. Credentials are runtime environment values, never build arguments. Do not commit keys. No external fonts, analytics, or browser calls to OpenAI are used.
+
+OpenAI receives only lesson mode, difficulty, and generation instructions, with response storage disabled. Answers, confidence flags, and reasoning never go to OpenAI. Drafts remain in browser storage; submitted answers and reasoning are stored in the local SQLite volume. Feedback explains questions and options and does not evaluate your reasoning.
+
+Private fixtures, answer keys, and provider code are included only in the API image. Ready responses contain metadata only. In-progress responses expose public questions and passages only. Grading is deterministic; the first accepted result and original timestamps survive retries and restarts. See [the v1 API contract](docs/api-contract.md).
+
+## Checks
+
+With fixture-mode Compose running, build and run the test container on its network:
+
+```powershell
+docker build -f Dockerfile.test -t reading-room-tests .
+docker run --rm --network toeic-helper-wrapper_default -e BASE_URL=http://web reading-room-tests
+```
+
+If you set a different Compose project name, substitute its `<project>_default` network. This test container is temporary and is not an additional Compose service. It runs API/schema/storage tests and real Chromium browser flows, including refresh, timing, blank submission, reasoning, unsure answers, provider-error recovery, and mobile layout. To retain screenshots/traces, mount a local directory at `/app/test-results`.
+
+For development with Node.js 24: `npm ci`, `npm run build`, and `npm test`. Browser tests use `npx playwright install chromium` followed by `npm run test:e2e` against the running Compose app.
+
+Production image builds and `docker compose config --quiet` validate the deployment. OpenAI response/error handling is tested without credentials; a live OpenAI generation requires your own key and model access.

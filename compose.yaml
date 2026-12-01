@@ -8,6 +8,8 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
       DATABASE_PATH: /data/reading.sqlite
+      WEB_PORT: ${WEB_PORT:-8080}
+      CHATGPT_ENCRYPTION_KEY: ${CHATGPT_ENCRYPTION_KEY:-}
     volumes:
       - reading_data:/data
     init: true

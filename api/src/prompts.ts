@@ -1,0 +1,6 @@
+import { CreateAttempt } from '../../shared/src/contract';
+
+export const exerciseInstructions = 'Create original English TOEIC-style reading practice, not copied official questions. Every question must have exactly four distinct options with IDs A, B, C, D and exactly one unambiguous correct answer. Include a short explanation of the correct answer and useful notes explaining distractors. Part 5: workplace grammar, vocabulary, collocations, no passage references or evidence. Part 7: short workplace messages or paired documents; cover stated facts, inference, and planned versus completed actions. Reference existing passage IDs only, and provide exact supporting quotes copied verbatim from those passages for every Part 7 question. Use unique opaque string IDs. Do not include unused passages. Explanations explain the question and options only: never suggest that you reviewed the learner’s reasoning.';
+export function lessonPrompt(config: CreateAttempt) {
+  return `Difficulty: ${config.difficulty}. Generate ${config.mode === 'mixed' ? 'exactly 3 Part 5 and 3 Part 7 questions' : `exactly 4 ${config.mode === 'part5' ? 'Part 5' : 'Part 7'} questions`}. ${config.difficulty === 'challenging' ? 'Use nuanced grammar and plausible distractors; use paired documents for Part 7.' : 'Use clear everyday business English.'}`;
+}

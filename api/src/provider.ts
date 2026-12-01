@@ -4,6 +4,8 @@ import { CreateAttempt, ProviderKind, ProviderStatus, providerStatusSchema } fro
 import { Exercise, exerciseSchema, validateExercise } from './exercise';
 import { fixture } from './fixture';
 import { AppError } from './errors';
+import { ChatGPTProvider } from './auth/provider';
+import { exerciseInstructions, lessonPrompt } from './prompts';
 
 export interface QuestionProvider {
   generate(config: CreateAttempt): Promise<Exercise>;
@@ -11,26 +13,29 @@ export interface QuestionProvider {
   connectionStatus(): Promise<ProviderStatus>;
 }
 export class Provider implements QuestionProvider {
-  constructor(private readonly makeClient: (options: ConstructorParameters<typeof OpenAI>[0]) => Pick<OpenAI, 'responses' | 'models'> = options => new OpenAI(options)) {}
+  constructor(private readonly makeClient: (options: ConstructorParameters<typeof OpenAI>[0]) => Pick<OpenAI, 'responses' | 'models'> = options => new OpenAI(options), private readonly chatgpt?: ChatGPTProvider) {}
   kind(): ProviderKind {
+    if (this.chatgpt) return this.chatgpt.auth.providerKind();
     const name = process.env.QUESTION_PROVIDER ?? 'fixture';
-    return name === 'fixture' || name === 'openai' ? name : 'unknown';
+    return name === 'fixture' || name === 'openai' || name === 'chatgpt' ? name : 'unknown';
   }
-  private checking: Promise<ProviderStatus> | null = null;
+  private checking: { kind: ProviderKind; promise: Promise<ProviderStatus> } | null = null;
   connectionStatus(): Promise<ProviderStatus> {
     // Share concurrent checks; do not cache a successful credential check indefinitely.
-    if (this.checking) return this.checking;
-    this.checking = this.checkConnection().finally(() => { this.checking = null; });
-    return this.checking;
+    const kind = this.kind();
+    if (this.checking?.kind === kind) return this.checking.promise;
+    const promise = this.checkConnection(kind).finally(() => { if (this.checking?.promise === promise) this.checking = null; });
+    this.checking = { kind, promise }; return promise;
   }
-  private async checkConnection(): Promise<ProviderStatus> {
-    const provider = this.kind();
+  private async checkConnection(provider: ProviderKind): Promise<ProviderStatus> {
+    if (provider === 'chatgpt' && this.chatgpt) return this.chatgpt.auth.connectionStatus();
     const model = provider === 'openai' ? process.env.OPENAI_MODEL?.trim() || null : null;
     const status = (state: ProviderStatus['state'], message: string) => providerStatusSchema.parse({
       provider, state, model, checkedAt: new Date().toISOString(), message,
     });
     if (provider === 'fixture') return status('fixture', 'Sample questions are enabled. OpenAI is not being used for new lessons.');
     if (provider === 'unknown') return status('configuration_error', 'Choose OpenAI or fixture mode in the API configuration.');
+    if (provider === 'chatgpt') return status('configuration_error', 'The ChatGPT connection service is not configured.');
     const apiKey = process.env.OPENAI_API_KEY?.trim();
     if (!apiKey || !model) return status('configuration_error', 'An API key and model are required. Update the API configuration, restart the API, then check again.');
     try {
@@ -46,7 +51,11 @@ export class Provider implements QuestionProvider {
     }
   }
   async generate(config: CreateAttempt): Promise<Exercise> {
-    const provider = process.env.QUESTION_PROVIDER ?? 'fixture';
+    const provider = this.kind();
+    if (provider === 'chatgpt') {
+      if (!this.chatgpt) throw new AppError(503, 'PROVIDER_CONFIG', 'The ChatGPT connection service is not configured.');
+      return this.chatgpt.generate(config);
+    }
     if (provider === 'fixture') return fixture(config);
     if (provider !== 'openai') throw new AppError(503, 'PROVIDER_CONFIG', 'Choose fixture or openai as the question provider.');
     if (!process.env.OPENAI_API_KEY || !process.env.OPENAI_MODEL) throw new AppError(503, 'PROVIDER_CONFIG', 'Set OPENAI_API_KEY and OPENAI_MODEL in the API configuration, or choose fixture mode.');
@@ -55,8 +64,8 @@ export class Provider implements QuestionProvider {
       const response = await client.responses.parse({
         model: process.env.OPENAI_MODEL, store: false, max_output_tokens: 12000,
         input: [
-          { role: 'system', content: 'Create original English TOEIC-style reading practice, not copied official questions. Every question must have exactly four distinct options with IDs A, B, C, D and exactly one unambiguous correct answer. Include a short explanation of the correct answer and useful notes explaining distractors. Part 5: workplace grammar, vocabulary, collocations, no passage references or evidence. Part 7: short workplace messages or paired documents; cover stated facts, inference, and planned versus completed actions. Reference existing passage IDs only, and provide exact supporting quotes copied verbatim from those passages for every Part 7 question. Use unique opaque string IDs. Do not include unused passages. Explanations explain the question and options only: never suggest that you reviewed the learner’s reasoning.' },
-          { role: 'user', content: `Difficulty: ${config.difficulty}. Generate ${config.mode === 'mixed' ? 'exactly 3 Part 5 and 3 Part 7 questions' : `exactly 4 ${config.mode === 'part5' ? 'Part 5' : 'Part 7'} questions`}. ${config.difficulty === 'challenging' ? 'Use nuanced grammar and plausible distractors; use paired documents for Part 7.' : 'Use clear everyday business English.'}` },
+          { role: 'system', content: exerciseInstructions },
+          { role: 'user', content: lessonPrompt(config) },
         ],
         text: { format: zodTextFormat(exerciseSchema, 'toeic_exercise') },
       });

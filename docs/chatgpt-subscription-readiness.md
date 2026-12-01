@@ -1,5 +1,7 @@
 # ChatGPT subscription integration: prerequisite review
 
+This is the historical prerequisite review. The integration described below has since been implemented; see [current setup and behavior](chatgpt-connection.md) and [verification](verification.md). Statements about unimplemented handlers describe the repository at the time of this review.
+
 Implementation-plan step 1 completed on December 1, 2026. This review covers the published protocol and the current repository. It does not establish that this particular account/client has been admitted to subscription-backed inference. No OAuth registration, billing change, or live model request was performed.
 
 ## Decision
@@ -90,4 +92,4 @@ Completed for step 1:
 
 Remaining gates for later implementation: actual account/client admission and consent, the first registered callback, persistent protected credentials and refresh races, account-specific model discovery, schema-constrained streaming generation, and quota/revocation recovery. No new runtime tests are claimed for this documentation review; the existing fixture app was left running with its data intact.
 
-The next unfinished implementation-plan item is **step 2: add the explicit subscription provider**. It must remain unavailable until the later authentication/generation pieces are connected, rather than displaying a working sign-in option prematurely.
+This review originally unblocked step 2. Steps 2–9 have since been implemented; see the [current connection guide](chatgpt-connection.md). Live account/client admission and a real subscription lesson remain the outstanding acceptance check.

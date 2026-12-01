@@ -255,7 +255,7 @@ export class ChatGPTAuth {
   async connectionStatus(): Promise<ProviderStatus> {
     const profile = this.active();
     const make = (state: ProviderStatus['state'], message: string) => providerStatusSchema.parse({ provider: 'chatgpt', state,
-      model: this.active()?.model ?? null, checkedAt: new Date(this.now()).toISOString(), message });
+      model: profile ? this.profile(profile.id).model : null, checkedAt: new Date(this.now()).toISOString(), message });
     let value: ProviderStatus;
     try {
       if (!profile) throw new ChatGPTFault('signed_out', 409, 'CHATGPT_SIGNED_OUT', 'Continue with ChatGPT to connect your account. Plan usage requires your permission.');

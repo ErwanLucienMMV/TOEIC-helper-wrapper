@@ -1,6 +1,6 @@
 # Next steps: use a ChatGPT subscription for lesson generation
 
-Recorded on December 1, 2026. **Step 1 is complete:** see the [prerequisite review](docs/chatgpt-subscription-readiness.md) for verified protocol requirements, Docker/callback design, eligibility limits, and remaining live checks. Subscription provider implementation starts at step 2; no subscription sign-in or billing changes have been implemented.
+Updated December 1, 2026. **Implementation steps 1–9 are complete**, with automated OAuth, encrypted-session, streaming-generation, and browser coverage. See the [connection guide](docs/chatgpt-connection.md) and [verification record](docs/verification.md). **Live acceptance is still pending the user's sign-in, plan-usage consent, account/client admission, and one real subscription lesson.** No billing enrollment, recharge activation, or automatic funding fallback has been added.
 
 ## Goal
 
@@ -14,33 +14,33 @@ Authentication expiry and usage exhaustion are different conditions. Refreshing 
 
 **A conventional API key remains a separate option.** Eligible Pro and Business subscriptions can claim an API-credit benefit by linking an API organization; Plus does not qualify for that particular benefit. Activation, eligibility, available balances, and any paid recharge settings must be checked in the account. This is separate from sharing ChatGPT subscription allowance. See [API-credit eligibility and activation](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions).
 
-Do not enroll the user in billing, activate recharge, or switch funding methods automatically. The request here is to document the subscription-backed path for later implementation.
+Do not enroll the user in billing, activate recharge, or switch funding methods automatically. Promotional API-credit activation remains a separate user/account action, not part of this subscription integration.
 
 ## Current app and constraints to preserve
 
 - Angular 21 frontend, NestJS 11 API, shared Zod schemas, and volume-backed SQLite.
 - Exactly two Compose services, `web` and `api`; the browser uses same-origin `/api/` requests. The API has no published host port.
 - The host port is configurable as `WEB_PORT` in `.env` or the shell, defaulting to `8080`. The local installation uses `18080`. Use normal `docker compose up`; no preview override file is needed. Avoid fixed callback or preview ports.
-- Current providers are `openai` (API key) and `fixture` (explicit samples). The provider banner checks status on load, manually, and before generation.
+- Implemented providers are `chatgpt` (subscription), `openai` (API key), and `fixture` (explicit samples). The provider banner checks status on load, manually, and before generation. The explicit UI selection persists and takes precedence over the environment's initial default.
 - The existing API-key status check verifies key/model metadata access, not quota, billing, or successful generation. Do not present it as a remaining-allowance check.
 - Each newly saved lesson records its provider. Historical lessons without provenance show `unknown`; never infer their source from current settings.
 - All passages, answer keys, and explanations are generated before Ready. Start, answering, grading, and reviewing saved content do not need an OpenAI connection. Preserve this behavior during expiry or usage exhaustion.
 - Keep answer keys private until submission. Answers, unsure flags, and learner reasoning stay local and must not enter OpenAI prompts.
-- Existing checks: 7 API tests and 5 browser flows passed, including offline fixtures. Live API-key generation and live subscription sign-in remain unverified without the user's credentials/consent.
+- Verification: 12 API tests and 8 browser flows, including offline fixtures and a complete browser OAuth flow against a local mock identity/model server. Live API-key generation and live subscription sign-in remain separate, unverified checks without the user's credentials/consent.
 
 ## Implementation plan
 
 1. **Completed December 1, 2026:** re-read the official sign-in, session, model, and error documentation and review the local Docker/browser architecture. The documented loopback callback can fit the existing configurable port and proxy; account/private-client admission and live Structured Output generation remain unverified. See the [step 1 findings](docs/chatgpt-subscription-readiness.md).
-2. Add an explicit subscription provider alongside the existing API-key and fixture modes. A possible configuration name is `QUESTION_PROVIDER=chatgpt`; this value is a proposal, not currently supported.
-3. Add a **Continue with ChatGPT** action. Request identity and plan-usage permission separately; a successful login alone must not enable generation. Handle declined consent and ineligible accounts clearly.
-4. Implement the supported OAuth flow with state, nonce, PKCE, verified identity, and granted-scope checks. Persist a stable host identifier and the issued client ID so container restarts and later sign-ins reuse the registration. Do not copy credentials from the Codex app or browser storage.
-5. Keep access/refresh tokens in protected API-side storage with restrictive permissions and an appropriate encryption/secret-management strategy. Persist them across restarts without placing them in Git, images, frontend assets, URLs, or logs. Support disconnect and removal of locally stored credentials.
-6. Design the OAuth callback around the configured local origin and official redirect requirements. Keep the two-service deployment and loopback binding. If the official flow requires a separate listener, resolve its configurable port and Compose implications explicitly before implementation rather than hard-coding a port or quietly adding a service.
-7. Discover models using the subscription flow's supported mechanism; do not assume the API-key model or `models.retrieve` check applies unchanged. Adapt generation to the supported Responses request format while retaining schema and semantic validation before saving an exercise.
-8. Renew expired access tokens automatically using the supported refresh flow. Coordinate simultaneous refreshes so rotating refresh credentials are not reused. Ask for sign-in again only after confirmed revocation or terminal refresh failure; a temporary network outage must not erase the connection.
-9. Extend the shared status/attempt schemas, API routes, source provenance, and UI. Update `docs/api-contract.md`, `.env.example`, README, and verification notes. Preserve old exercises, results, timestamps, and idempotent Start/Submit behavior.
+2. **Implemented:** explicit `chatgpt` provider alongside API-key and fixture modes; `QUESTION_PROVIDER=chatgpt` is supported, and the UI offers a remembered Lesson source selection. No automatic fallback exists.
+3. **Implemented:** Continue with ChatGPT, an explicit plan-permission request choice, identity-only/declined-consent states, account/model selection, first-use confirmation, Manage usage, and disconnect.
+4. **Implemented:** browser-bound single-use state, nonce, PKCE, JOSE/JWKS identity verification, and granted-scope checks. Host and issued client IDs persist; saved registrations are reused rather than borrowing Codex/browser credentials.
+5. **Implemented:** AES-256-GCM API-side credential vault with owner-only permissions, atomic replacement, persistence, optional externally supplied encryption key, and local token removal with remote-revocation reporting. See the connection guide for key management and the full-volume-access limitation.
+6. **Implemented:** callback through the existing Nginx/API route on `127.0.0.1:<WEB_PORT>`, with trusted origin/Host checks and sensitive-path logging disabled. Exactly two services and one configurable published loopback port remain.
+7. **Implemented:** account-specific visible-model discovery, supported streaming Responses requests with strict Structured Outputs, completed-event checks, and existing exercise semantic validation. Unsupported formats are rejected rather than downgraded. Live model/route compatibility still needs the real-lesson check below.
+8. **Implemented:** serialized automatic refresh per account, atomic rotating credential replacement, terminal-failure reauthentication, and credential preservation on temporary outages. The deployment supports one API process owning the credential volume.
+9. **Implemented:** shared runtime schemas and connection routes, saved `chatgpt` provenance, desktop/mobile UI, configuration/docs, and regression coverage for previous lessons and Start/Submit semantics.
 
-Main code areas: `api/src/provider.ts`, `api/src/app.ts`, `api/src/store.ts`, `shared/src/contract.ts`, and `web/src/app.*`. Add focused authentication/session modules rather than crowding all OAuth behavior into the existing provider class.
+Main code areas: focused modules in `api/src/auth/`, `api/src/provider.ts`, `api/src/app.ts`, `api/src/store.ts`, `shared/src/contract.ts`, and `web/src/app.*`.
 
 ## Generation, limits, and UI behavior
 
@@ -54,23 +54,23 @@ Main code areas: `api/src/provider.ts`, `api/src/app.ts`, `api/src/store.ts`, `s
 
 See [errors and recovery](https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery).
 
-## Important request-format differences to verify
+## Implemented request-format differences
 
-The documented preview currently requires `store: false`, `stream: true`, and array-form `input`. It uses developer messages or `instructions`; explicit system-message items are rejected. Several parameters used by ordinary API requests, including `max_output_tokens`, are unsupported on this route. The existing provider uses non-streaming parsing, a system message, and `max_output_tokens`, so changing only the bearer credential will not be sufficient.
+The subscription provider uses `store: false`, `stream: true`, array-form input, developer messages, and strict Zod/JSON Schema output formatting. It omits `max_output_tokens` and waits for completed inference before validation/storage. The API-key provider retains its own supported non-streaming format; the subscription route does not merely substitute a bearer credential into that request.
 
-Confirm Structured Output support and the chosen SDK's streaming/parsing behavior before implementing. Require successful completion and validate the final parsed exercise; never accept partial streamed JSON as a lesson. See [preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) and [models and inference](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference).
+The official SDK streaming path, strict format request, and semantic validation are verified against the mock server. Real model/route Structured Output support is still subject to the live acceptance check. Interrupted, incomplete, refused, unsupported, or invalid output never becomes a lesson. See [preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) and [models and inference](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference).
 
-## Acceptance checks for the future implementation
+## Acceptance status
 
-- Complete sign-in, consent to plan usage, discover an available model, and generate a valid original lesson using the subscription path.
-- Confirm declined consent, ineligibility, expired access tokens, successful renewal, revoked/expired refresh tokens, and temporary outages produce the intended states.
-- Simulate usage exhaustion: generation stops with a clear message, no hidden retries, no paid billing fallback, and no fixture substitution.
-- Confirm saved/prepared lessons still start, submit, and restore with the subscription disconnected or exhausted.
-- Confirm token/client/host persistence across API restarts; test simultaneous refresh attempts and verify credential values never appear in responses, assets, logs, or Git.
-- Preserve the full fixture flow without runtime internet, shared contract validation, deterministic grading, and privacy guarantees.
-- Verify a non-default `WEB_PORT`, supported OAuth callbacks, production builds, Compose configuration, and desktop/mobile keyboard flows.
-- Use mocked authentication/quota cases for automated tests. Perform a live subscription flow only with the user's sign-in and explicit plan-usage consent; report any unverified eligibility or live behavior separately.
+- [ ] **Live:** user signs in and approves plan use; OpenAI admits this client/account; a visible compatible model completes a real lesson. This requires the user and cannot be substituted with mocked success.
+- [x] **Mocked API/browser:** sign-in, model discovery, strict streamed lesson, first-use confirmation, draft restore, and review.
+- [x] **Mocked API:** declined/identity-only consent, invalid nonce/audience/issuer/signature, ineligibility, token expiry, renewal, terminal refresh failure, and temporary outages.
+- [x] **Mocked API/browser:** usage exhaustion stops requests, persists the pause, offers Manage usage and explicit recheck, and never substitutes another funding/source path.
+- [x] **Mocked API/browser:** prepared lessons start, submit, and restore after disconnect; existing fixture timing/idempotence/privacy checks pass.
+- [x] **Local tests:** encrypted vault and host/client/token persistence, same-account refresh serialization, and credential-free public JSON/assets. Sensitive-route logging is disabled in production Nginx.
+- [x] **Offline deployment:** full fixture flow and mock subscription checks run without runtime internet after images are built.
+- [x] **Build/browser:** production builds, Compose structure, configurable non-default loopback origin/callback, desktop/mobile layout, and keyboard controls.
 
-## Resuming after the reset
+## Remaining live acceptance
 
-Read this file, inspect the latest repository state and official docs, then implement the subscription provider when the user requests it. Commit and push working milestones to `main`, as already requested. Preserve configurable ports and the running local app's data.
+Open the running local app, select ChatGPT subscription, complete Continue with ChatGPT, and review the plan permission. If the account connects, prepare one lesson and verify the source is ChatGPT plan. Record real success or the exact safe eligibility/model error in `docs/verification.md`; never record tokens, codes, authorization URLs, or credentials. Do not claim live acceptance is complete merely because the automated suite passes. Continue to commit/push requested changes and preserve local lesson data.

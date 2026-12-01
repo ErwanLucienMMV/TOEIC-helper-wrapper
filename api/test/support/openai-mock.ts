@@ -17,7 +17,7 @@ export async function openAIMock() {
     subject: 'user-1', email: '', denyConsent: false, badNonce: false, badAudience: false, badIssuer: false, badSignature: false,
     missingClient: false, invalidGrant: false, invalidRefresh: false, refreshUnavailable: false,
     revokeUnavailable: false, modelsUnavailable: false,
-    stream: 'success' as 'success' | 'quota' | 'ineligible' | 'partial' | 'incomplete' | 'invalid' | 'refusal' | 'unavailable',
+    stream: 'success' as 'success' | 'quota' | 'ineligible' | 'partial' | 'incomplete' | 'invalid' | 'refusal' | 'unavailable' | 'unsupported' | 'stalled',
   };
   const counts = { grants: 0, refreshes: 0, models: 0, generations: 0, revocations: 0 };
   const bodies: Record<string, unknown>[] = [];
@@ -88,6 +88,7 @@ export async function openAIMock() {
       assert.equal(input.text.format.type, 'json_schema'); assert.equal(input.text.format.strict, true);
       assert.equal(input.input[0].role, 'developer');
       if (controls.stream === 'unavailable') return send(res, 503, { detail: 'temporary generation outage' });
+      if (controls.stream === 'unsupported') return send(res, 400, { error: { code: 'invalid_json_schema', message: 'Test unsupported schema' } });
       const output = controls.stream === 'invalid' ? '{}' : JSON.stringify(fixture({ mode: 'mixed', difficulty: 'standard' }));
       const response = { id: 'resp_test', object: 'response', created_at: Math.floor(clock / 1000), model: 'test-model', status: 'completed', error: null,
         output: [{ id: 'msg_test', type: 'message', role: 'assistant', status: 'completed', content: controls.stream === 'refusal'
@@ -95,6 +96,7 @@ export async function openAIMock() {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       const event = (type: string, value: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...value })}\n\n`);
       event('response.output_text.delta', { delta: output.slice(0, 20), item_id: 'msg_test', output_index: 0, content_index: 0, sequence_number: 0 });
+      if (controls.stream === 'stalled') return; // Hold the stream open until the caller's total deadline aborts it.
       if (controls.stream === 'quota' || controls.stream === 'ineligible') event('response.failed', { response: { ...response, status: 'failed', error: {
         code: controls.stream === 'quota' ? 'subscription_sharing_usage_limit_exceeded' : 'subscription_sharing_user_not_eligible', message: 'Test limit' } }, sequence_number: 1 });
       else if (controls.stream === 'incomplete') event('response.incomplete', { response: { ...response, status: 'incomplete' }, sequence_number: 1 });

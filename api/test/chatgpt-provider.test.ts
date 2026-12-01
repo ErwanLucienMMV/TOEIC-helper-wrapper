@@ -27,9 +27,11 @@ test('real SDK streaming validates completed exercises, rejects partial/refused 
     const first = await mock.authorize(auth); await auth.callback(first.query, first.cookie);
     const exercise = await provider.generate(config); assert.equal(exercise.questions.length, 6);
     assert.equal(provider.kind(), 'chatgpt');
-    for (const [mode, code] of [['partial', 'PROVIDER_INCOMPLETE'], ['incomplete', 'PROVIDER_INCOMPLETE'], ['invalid', 'PROVIDER_INVALID_OUTPUT'], ['refusal', 'PROVIDER_REFUSAL'], ['unavailable', 'CHATGPT_UNAVAILABLE']] as const) {
+    for (const [mode, code] of [['partial', 'PROVIDER_INCOMPLETE'], ['incomplete', 'PROVIDER_INCOMPLETE'], ['invalid', 'PROVIDER_INVALID_OUTPUT'], ['refusal', 'PROVIDER_REFUSAL'], ['unavailable', 'CHATGPT_UNAVAILABLE'], ['unsupported', 'CHATGPT_UNSUPPORTED']] as const) {
       mock.controls.stream = mode; await assert.rejects(() => provider.generate(config), errorCode(code));
     }
+    mock.controls.stream = 'stalled';
+    await assert.rejects(() => new ChatGPTProvider(auth, undefined, 75).generate(config), errorCode('PROVIDER_TIMEOUT'));
     mock.controls.stream = 'quota';
     await assert.rejects(() => provider.generate(config), errorCode('CHATGPT_USAGE_LIMIT'));
     const count = mock.counts.generations;

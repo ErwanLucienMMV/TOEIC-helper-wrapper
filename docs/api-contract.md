@@ -37,7 +37,7 @@ Omitted questions and null selections count as unanswered and incorrect. `guesse
 
 ## Attempt responses
 
-All statuses share `{ attemptId, status, title, questionCount, mode, difficulty, provider }`. `provider` is `"fixture" | "openai" | "unknown"` and records the source at generation time, independently of the current provider configuration. Historical exercises without recorded provenance return `unknown`.
+All statuses share `{ attemptId, status, title, questionCount, mode, difficulty, provider }`. `provider` is `"fixture" | "openai" | "chatgpt" | "unknown"` and records the source at generation time, independently of the current provider configuration. Historical exercises without recorded provenance return `unknown`. Generation captures its provider before awaiting the upstream request, so changing the selection during generation does not relabel that lesson.
 
 | Status | Additional fields |
 | --- | --- |
@@ -60,11 +60,46 @@ Mixed lessons contain three Part 5 and three Part 7 questions. Single-part lesso
 
 ### Provider connection status
 
-`GET /provider-status` returns `{ provider, state, model, checkedAt, message }`, validated by the shared `providerStatusSchema`. `provider` is `fixture`, `openai`, or `unknown`; `model` is a model name or null; `checkedAt` is UTC ISO 8601. `state` is one of `fixture`, `connected`, `configuration_error`, `authentication_error`, `model_error`, `rate_limited`, or `unavailable`. Expected connection failures are represented in this `200` status response rather than an error envelope. Unexpected server errors retain the documented `500` envelope.
+`GET /provider-status` returns `{ provider, state, model, checkedAt, message }`, validated by the shared `providerStatusSchema`. `provider` is `fixture`, `openai`, `chatgpt`, or `unknown`; `model` is a model name or null; `checkedAt` is UTC ISO 8601. States are `fixture`, `connected`, `configuration_error`, `authentication_error`, `model_error`, `rate_limited`, `unavailable`, `signed_out`, `plan_disabled`, `sign_in_required`, `usage_limited`, and `ineligible`. Expected connection failures use this `200` status response; unexpected server errors retain the documented `500` envelope.
 
 Fixture/missing configuration checks require no upstream request. With OpenAI configured, the API calls the official SDK's `models.retrieve` with a 10-second timeout and no retries. Concurrent checks share a single pending request; completed responses are not cached. A 401 means the key was rejected (invalid/revoked/expired), 403/404 indicate permission/model access problems, and 429 indicates a rate limit. Safe messages never return credentials or upstream error bodies. The model endpoint requires model-read permission. A `connected` result verifies key acceptance and model metadata access only; generation permissions, billing/quota, and Structured Output support are not guaranteed. See the [official model endpoint](https://developers.openai.com/api/reference/resources/models/methods/retrieve/).
 
-The browser checks on load, on manual **Check again**, and immediately before generation. A failed preflight prevents a new generation request. Existing saved lessons remain usable with a failed connection check. There is no automatic fallback to fixture content, and this app does not use a ChatGPT login session.
+The browser checks on load, on manual **Check again**, and before generation. A failed preflight prevents new generation; saved lessons remain usable. In subscription mode the API renews credentials when needed and discovers visible models, caching that catalog for 30 seconds. A connected result confirms session/permission/model access, not remaining allowance or successful Structured Output generation. Confirmed quota and eligibility failures are saved. Ordinary checks do not clear them; explicit subscription recheck clears the local quota pause and performs another access check. The app never falls back to another provider automatically.
+
+### Provider and ChatGPT connection routes
+
+These routes are installed in the production API. All POSTs in this table require the configured loopback Host, matching Origin, and `Content-Type: application/json`. JSON schemas are shared with the frontend; unknown input fields are rejected. ChatGPT GET routes also validate the loopback Host. The OAuth callback additionally requires browser-bound, unexpired state; it does not require the OpenAI page to send our Origin header.
+
+| Method and route | Request | Success |
+| --- | --- | --- |
+| `POST /provider` | `{ provider: "fixture" | "openai" | "chatgpt" }` | `200 { provider }`; remembers the explicit choice |
+| `GET /auth/chatgpt/session` | None | `200 ChatGPTSession`, public local snapshot without bearer/refresh/ID tokens or client IDs |
+| `POST /auth/chatgpt/start` | `{ accountId: string | null, usePlan: boolean }` | `200 { authorizePath }` and HttpOnly, SameSite=Lax correlation cookie with 10-minute lifetime |
+| `GET /auth/chatgpt/authorize/:state` | Correlation cookie | `302` to the official authorization endpoint after state/cookie validation |
+| `GET /auth/chatgpt/callback` | OAuth query and correlation cookie | `303` to configured origin with only `chatgpt_auth=success|plan_disabled|cancelled|error` |
+| `POST /auth/chatgpt/account` | `{ accountId }` | `200 ChatGPTSession`; selects a saved registration |
+| `POST /auth/chatgpt/model` | `{ model }` | `200 ChatGPTSession`; selects a model visible to that account |
+| `POST /auth/chatgpt/recheck` | `{}` | `200 ChatGPTSession`; explicit recheck after reviewing usage/reset |
+| `POST /auth/chatgpt/welcome` | `{}` | `200 ChatGPTSession`; acknowledges the first-use plan confirmation |
+| `POST /auth/chatgpt/disconnect` | `{ accountId }` | `200 ChatGPTSession`; attempts revocation, then removes local tokens, retaining registration metadata |
+
+`authorizePath` is a same-origin path, not an OpenAI URL containing login hints. The browser navigates there; the server's redirect may include the documented retained ID-token hint only for OpenAI. Neither bearer nor refresh tokens enter browser URLs. The callback catches errors, sets a safe session notice, and redirects to a clean local URL; OAuth state is single-use, and query parameters are never echoed into that destination. Failed/unfinished sign-in never replaces a validated active account. Initial code-exchange retries can reuse the newly issued client within the browser-bound pending flow; completed profiles retain their client ID across restarts.
+
+```ts
+type ChatGPTSession = {
+  state: ProviderStatusState;
+  accountId: string | null;
+  accounts: { id: string; label: string; email: string | null; signedIn: boolean; planEnabled: boolean }[];
+  models: { id: string; name: string }[];
+  model: string | null;
+  message: string;
+  notice: string | null;
+  needsWelcome: boolean;
+  usageUrl: 'https://chatgpt.com/settings/usage';
+};
+```
+
+The session snapshot is not a quota probe. Model/status checks occur separately, and live allowance can fail after streaming starts. The generation API aggregates the stream internally and retains its existing `201` Ready response only after a completed, validated exercise; streaming events and answer keys are never sent to the browser before submission.
 
 First Start saves the server's timestamp in a SQLite transaction. Repeated Start while in progress returns the exact original timestamp and public exercise. Generation and Ready time are excluded. The visible timer is derived from that timestamp and the HTTP server Date header; tab inactivity and refresh do not reset it. Submission elapsed time uses the server clock, not the browser timer.
 
@@ -94,4 +129,25 @@ Every error is `{ "error": { "code": "…", "message": "…", "retryable": true 
 | 504 | `PROVIDER_TIMEOUT` | Create: 120-second upstream timeout | true |
 | 500 | `INTERNAL_ERROR` | Any route: unexpected server/storage error | true |
 
-The official OpenAI SDK calls `responses.parse` with a Zod Structured Output format and no automatic retries. Refusals, incomplete responses, and errors do not fall back silently to fixtures. Set `QUESTION_PROVIDER=fixture` explicitly for offline operation. See the [official SDK example](https://github.com/openai/openai-node/blob/main/examples/responses/structured-outputs.ts).
+Additional connection/subscription errors:
+
+| HTTP | Code | Applies to | Retryable |
+| --- | --- | --- | --- |
+| 403 | `ORIGIN_REJECTED` | Connection mutations or browser generation from a different origin; ChatGPT routes with a different Host | false |
+| 400 | `CHATGPT_INVALID_STATE`, `CHATGPT_INVALID_CLIENT`, `CHATGPT_AUTH_FAILED`, `CHATGPT_ACCOUNT_MISMATCH` | Invalid/expired OAuth transaction or wrong registration/identity; callback errors are translated to the safe redirect/notice above | false |
+| 404 | `CHATGPT_ACCOUNT_NOT_FOUND` | Unknown saved account on start/select/disconnect | false |
+| 400/409 | `CHATGPT_MODEL_UNAVAILABLE` | Invalid model selection or a previously selected model no longer in the account catalog | false |
+| 409 | `CHATGPT_SIGNED_OUT`, `CHATGPT_PLAN_DISABLED` | Subscription generation before sign-in or without plan permission | false |
+| 401 | `CHATGPT_SIGN_IN_REQUIRED`, `CHATGPT_ACCOUNT_MISMATCH` | Session rejected, unusable refresh, or renewal identity mismatch | false |
+| 429 | `CHATGPT_USAGE_LIMIT` | Confirmed subscription/app usage limit, including a failed terminal stream event | false; Manage usage |
+| 403 | `CHATGPT_INELIGIBLE`, `CHATGPT_ACCESS_DENIED` | Account/client/workspace eligibility or permission failure | false |
+| 429 | `CHATGPT_RATE_LIMIT` | Temporary upstream rate limit | true |
+| 502 | `CHATGPT_UNSUPPORTED` | Unsupported model/request capability or rejected Structured Output format | false |
+| 502/503 | `CHATGPT_NO_MODELS`, `CHATGPT_MODELS_INVALID` | Empty/invalid subscription model catalog | invalid catalog can be rechecked |
+| 503 | `CHATGPT_UNAVAILABLE`, `CHATGPT_REFRESH_INVALID` | Network, service, or incomplete renewal response | true; saved credentials retained |
+| 502 | `CHATGPT_IDENTITY_INVALID` | Unverifiable OIDC metadata/ID token; callback redirects with a safe notice | false |
+| 503 | `CHATGPT_CONFIG` | Invalid configured loopback port/origin | false |
+
+A 401 does not trigger an automatic billing fallback. Terminal refresh failures remove unusable tokens while retaining the account/client mapping. Temporary outages preserve credentials. Restrictions apply to new generation, never deterministic grading of an already saved lesson.
+
+API-key mode uses the official SDK's `responses.parse` with a Zod Structured Output format. Subscription mode uses its streaming `responses.create` with the same strict format, developer instructions, `store: false`, and no unsupported `max_output_tokens`. Both disable automatic SDK retries and validate semantics before storage. Refusals, incomplete responses, and errors never fall back to fixtures. Select Sample lessons for offline operation. See the [SDK example](https://github.com/openai/openai-node/blob/main/examples/responses/structured-outputs.ts) and [subscription request contract](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference).

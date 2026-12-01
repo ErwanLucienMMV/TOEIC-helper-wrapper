@@ -17,12 +17,31 @@
             @if (providerStatus(); as status) { <small>@if (status.model) { {{ status.model }} · }Checked {{ checkedTime(status.checkedAt) }}@if (status.provider === 'openai') { · Uses an API key, separate from your ChatGPT login. }</small> }
           }
         </div>
-        <button class="button secondary" (click)="checkProvider()" [disabled]="checkingProvider() || busy()" aria-label="Check provider connection again">{{ checkingProvider() ? 'Checking…' : 'Check again' }}</button>
+        <div class="provider-controls"><label for="provider-choice">Lesson source</label><select id="provider-choice" [ngModel]="providerStatus()?.provider ?? 'unknown'" (ngModelChange)="selectProvider($event)" [disabled]="busy() || checkingProvider()"><option value="unknown" disabled>Choose a provider</option><option value="fixture">Sample lessons</option><option value="chatgpt">ChatGPT subscription</option><option value="openai">OpenAI API key</option></select><button class="button secondary" (click)="checkProvider(true)" [disabled]="checkingProvider() || busy()" aria-label="Check provider connection again">{{ checkingProvider() ? 'Checking…' : 'Check again' }}</button></div>
       </section>
-      @if (attempt(); as savedLesson) { <div class="lesson-source" [class.sample-source]="savedLesson.provider !== 'openai'">{{ sourceLabel(savedLesson.provider) }}<span>Saved content · no OpenAI connection needed to finish</span></div> }
+      @if (providerStatus()?.provider === 'chatgpt') { <section class="chatgpt-panel" aria-label="ChatGPT connection">
+        @if (chatgpt(); as session) {
+          @if (session.notice) { <p class="connection-notice" role="status">{{ session.notice }}</p> }
+          <div class="chatgpt-fields">
+            @if (session.accounts.length) { <label for="chatgpt-account">ChatGPT account<select id="chatgpt-account" [ngModel]="session.accountId" (ngModelChange)="selectChatGPTAccount($event)" [disabled]="busy() || checkingProvider()">@for (account of session.accounts; track account.id) { <option [value]="account.id">{{ account.label }}{{ account.email ? ' · ' + account.email : '' }}</option> }</select></label> }
+            @if (session.models.length) { <label for="chatgpt-model">Generation model<select id="chatgpt-model" [ngModel]="session.model" (ngModelChange)="selectChatGPTModel($event)" [disabled]="busy() || checkingProvider()">@for (model of session.models; track model.id) { <option [value]="model.id">{{ model.name }}</option> }</select></label> }
+          </div>
+          <div class="chatgpt-actions">
+            @if (session.state !== 'connected' && session.state !== 'usage_limited' && session.state !== 'ineligible') {
+              <label class="plan-permission"><input type="checkbox" [(ngModel)]="useChatGPTPlan" [disabled]="busy()">Request permission to use my ChatGPT plan</label>
+              <button class="button chatgpt-signin" (click)="connectChatGPT()" [disabled]="busy() || checkingProvider()">Continue with ChatGPT</button>
+            }
+            <a class="button secondary" [href]="session.usageUrl" target="_blank" rel="noopener noreferrer">Manage usage</a>
+            @if (session.accounts.length) { <button class="text-button" (click)="connectChatGPT(true)" [disabled]="busy() || checkingProvider()">Add another account</button><button class="text-button" (click)="disconnectChatGPT()" [disabled]="busy() || checkingProvider()">Disconnect</button> }
+          </div>
+          <p class="connection-footnote">Only lesson generation uses your plan. Account and app limits can apply. Manage usage controls any additional ChatGPT credits; this app never switches automatically to API-key billing or sample questions.</p>
+          @if (session.state === 'usage_limited') { <p class="connection-footnote">After reviewing your limit or waiting for it to reset, use Check again to allow another generation attempt. Signing in again does not restore the allowance.</p> }
+        }
+      </section> }
+      @if (attempt(); as savedLesson) { <div class="lesson-source" [class.sample-source]="savedLesson.provider === 'fixture' || savedLesson.provider === 'unknown'">{{ sourceLabel(savedLesson.provider) }}<span>Saved content · no OpenAI connection needed to finish</span></div> }
       @if (storageWarning()) { <div class="notice" role="status">{{ storageWarning() }}</div> }
       @if (error()) {
-        <div class="error-box" role="alert"><div><strong>Let’s try that again.</strong><p>{{ error() }}</p></div><div class="error-actions"><button class="button secondary" (click)="retry()" [disabled]="busy()">Retry</button><button class="text-button" (click)="newLesson()" [disabled]="busy()">New lesson</button></div></div>
+        <div class="error-box" role="alert"><div><strong>{{ providerStatus()?.state === 'usage_limited' ? 'New lessons are paused.' : 'Let’s try that again.' }}</strong><p>{{ error() }}</p></div><div class="error-actions">@if (providerStatus()?.state !== 'usage_limited' && providerStatus()?.state !== 'ineligible') { <button class="button secondary" (click)="retry()" [disabled]="busy()">Retry</button> }<button class="text-button" (click)="newLesson()" [disabled]="busy()">New lesson</button></div></div>
       }
       @if (loading()) {
         <section class="state-panel" aria-live="polite"><div class="spinner"></div><h1 id="view-heading" tabindex="-1">Opening your workspace…</h1><p>Restoring your lesson and saved answers.</p></section>
@@ -37,7 +56,7 @@
             <label class="field-label" for="mode">Lesson type</label><select id="mode" [(ngModel)]="mode" [disabled]="busy()"><option value="mixed">Mixed practice · Parts 5 &amp; 7</option><option value="part5">Part 5 · Incomplete sentences</option><option value="part7">Part 7 · Reading comprehension</option></select>
             <fieldset class="difficulty"><legend>Difficulty</legend><div class="segmented"><label [class.selected]="difficulty === 'standard'"><input type="radio" name="difficulty" value="standard" [(ngModel)]="difficulty" [disabled]="busy()">Standard</label><label [class.selected]="difficulty === 'challenging'"><input type="radio" name="difficulty" value="challenging" [(ngModel)]="difficulty" [disabled]="busy()">Challenging</label></div></fieldset>
             <p class="difficulty-hint">{{ difficulty === 'standard' ? 'Everyday workplace English and clear, focused questions.' : 'Nuanced language, closer distractors, and paired reading.' }}</p>
-            <button class="button primary full" (click)="generate()" [disabled]="busy() || checkingProvider()">@if (busy()) { <span class="mini-spinner"></span> Preparing your lesson… } @else { Prepare lesson }</button><p class="card-footnote">Your timer starts only when you’re ready.</p>
+            <button class="button primary full" (click)="generate()" [disabled]="busy() || checkingProvider() || (providerStatus()?.provider === 'chatgpt' && ['signed_out', 'plan_disabled', 'sign_in_required', 'usage_limited', 'ineligible'].includes(providerStatus()?.state ?? ''))">@if (busy()) { <span class="mini-spinner"></span> Preparing your lesson… } @else { Prepare lesson }</button><p class="card-footnote">Your timer starts only when you’re ready.</p>
           </section>
         </section>
         <section class="how-it-works" aria-labelledby="how-title"><div class="section-heading"><h2 id="how-title">A simple rhythm for better reading</h2><span>LESS PRESSURE. MORE UNDERSTANDING.</span></div><div class="how-grid"><article><span class="step-icon" aria-hidden="true">▤</span><h3>Read &amp; choose</h3><p>Work through original workplace questions. There’s no rush.</p></article><article><span class="step-icon" aria-hidden="true">✎</span><h3>Notice your thinking</h3><p>Mark unsure answers and add your reasoning whenever it helps.</p></article><article><span class="step-icon" aria-hidden="true">◎</span><h3>Learn from the review</h3><p>See clear explanations, distractor notes, and evidence from the text.</p></article></div></section>
@@ -78,4 +97,5 @@
     </main>
   </div>
 </div>
+@if (welcomeVisible()) { <div class="modal-backdrop"><section class="confirmation" role="dialog" aria-modal="true" aria-labelledby="chatgpt-welcome-title" aria-describedby="chatgpt-welcome-description" (keydown.tab)="$event.preventDefault(); welcomeAck.focus()" (keydown.escape)="acknowledgeWelcome()"><h2 id="chatgpt-welcome-title">You’re using your ChatGPT plan</h2><p id="chatgpt-welcome-description">New lesson generation will use the ChatGPT plan you authorized. Review app limits and any additional credits in ChatGPT settings. Your answers and reasoning stay local.</p><div class="modal-actions"><button #welcomeAck id="chatgpt-welcome-ack" class="button primary" (click)="acknowledgeWelcome()" [disabled]="busy()">Got it</button></div></section></div> }
 @if (confirming()) { <div class="modal-backdrop"><section class="confirmation" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-description" (keydown.escape)="closeConfirmation()" (keydown.tab)="$event.preventDefault(); ($any($event.target).id === 'confirm-submit' ? cancelConfirm : confirmSubmit).focus()"><span class="modal-symbol" aria-hidden="true">?</span><h2 id="confirm-title">Leave a little unfinished?</h2><p id="confirm-description">{{ unanswered() }} {{ unanswered() === 1 ? 'question is' : 'questions are' }} unanswered. Blank answers count as incorrect. You can review your answers or submit now.</p><div class="modal-actions"><button #cancelConfirm id="cancel-confirm" class="button secondary" (click)="closeConfirmation()">Keep practicing</button><button #confirmSubmit id="confirm-submit" class="button primary" (click)="submit()">Submit anyway</button></div></section></div> }

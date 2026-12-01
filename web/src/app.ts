@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit, signal, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { z } from 'zod';
-import { ActiveAttempt, Answer, Attempt, CreateAttempt, OptionId, Question, ProviderStatus, attemptSchema, createAttemptSchema, draftSchema, errorSchema, providerStatusSchema, resultSchema, startSchema, submitSchema } from '../../shared/src/contract';
+import { ActiveAttempt, Answer, Attempt, CreateAttempt, OptionId, Question, ProviderStatus, ChatGPTSession, attemptSchema, chatgptSessionSchema, chatgptStartResponseSchema, createAttemptSchema, draftSchema, errorSchema, providerStatusSchema, selectedProviderSchema, resultSchema, startSchema, submitSchema } from '../../shared/src/contract';
 
 const ACTIVE_KEY = 'reading-room.active.v1';
 const draftKey = (id: string) => `reading-room.draft.v1.${id}`;
@@ -21,10 +21,25 @@ export class AppComponent implements OnInit, OnDestroy {
   readonly providerStatus = signal<ProviderStatus | null>(null);
   readonly checkingProvider = signal(false);
   readonly providerCheckError = signal('');
+  readonly chatgpt = signal<ChatGPTSession | null>(null);
+  readonly welcomeDismissedFor = signal<string | null>(null);
+  readonly welcomeVisible = computed(() => this.chatgpt()?.needsWelcome && this.chatgpt()?.accountId !== this.welcomeDismissedFor());
+  useChatGPTPlan = true;
   readonly providerLabel = computed(() => {
     if (this.checkingProvider()) return 'Checking lesson provider…';
     if (this.providerCheckError()) return 'Provider status unavailable';
     const state = this.providerStatus()?.state;
+    if (this.providerStatus()?.provider === 'chatgpt') {
+      return state === 'connected' ? 'Using ChatGPT plan'
+        : state === 'signed_out' ? 'ChatGPT not connected'
+        : state === 'plan_disabled' ? 'Signed in · plan usage disabled'
+        : state === 'sign_in_required' ? 'ChatGPT sign-in required'
+        : state === 'usage_limited' ? 'ChatGPT usage limit reached'
+        : state === 'ineligible' ? 'ChatGPT plan unavailable for this account'
+        : state === 'model_error' ? 'ChatGPT model access needs attention'
+        : state === 'rate_limited' ? 'ChatGPT rate limit'
+        : 'ChatGPT temporarily unavailable';
+    }
     return state === 'fixture' ? 'Fixture mode · sample lessons'
       : state === 'connected' ? 'OpenAI connected'
       : state === 'authentication_error' ? 'OpenAI key rejected'
@@ -52,6 +67,11 @@ export class AppComponent implements OnInit, OnDestroy {
   readonly progress = computed(() => this.active() ? 100 * this.answered() / this.active()!.questionCount : 0);
 
   async ngOnInit() {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('chatgpt_auth')) {
+      url.searchParams.delete('chatgpt_auth');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
     void this.checkProvider();
     const id = this.read(ACTIVE_KEY);
     if (id) await this.perform(() => this.restore(id));
@@ -89,17 +109,63 @@ export class AppComponent implements OnInit, OnDestroy {
       throw error;
     } finally { clearTimeout(timeout); }
   }
-  async checkProvider(): Promise<ProviderStatus | null> {
+  async checkProvider(manual = false): Promise<ProviderStatus | null> {
     this.checkingProvider.set(true); this.providerCheckError.set('');
     try {
+      if (manual && this.providerStatus()?.provider === 'chatgpt') {
+        this.chatgpt.set(await this.request('/auth/chatgpt/recheck', chatgptSessionSchema, {}, 30_000));
+      }
       const status = await this.request('/provider-status', providerStatusSchema, undefined, 15_000);
       this.providerStatus.set(status);
+      this.chatgpt.set(status.provider === 'chatgpt' ? await this.request('/auth/chatgpt/session', chatgptSessionSchema) : null);
+      if (this.welcomeVisible()) setTimeout(() => document.getElementById('chatgpt-welcome-ack')?.focus());
       return status;
     } catch {
       this.providerStatus.set(null);
       this.providerCheckError.set('The provider status could not be checked. Check that the API is running, then try again.');
       return null;
     } finally { this.checkingProvider.set(false); }
+  }
+  async selectProvider(provider: string) {
+    await this.perform(async () => {
+      await this.request('/provider', selectedProviderSchema, { provider });
+      await this.checkProvider();
+    });
+  }
+  async connectChatGPT(newAccount = false) {
+    await this.perform(async () => {
+      const { authorizePath } = await this.request('/auth/chatgpt/start', chatgptStartResponseSchema,
+        { accountId: newAccount ? null : this.chatgpt()?.accountId ?? null, usePlan: this.useChatGPTPlan });
+      const url = new URL(authorizePath, window.location.origin);
+      if (url.origin !== window.location.origin) throw new Error('The sign-in address could not be verified.');
+      window.location.assign(url.href);
+    });
+  }
+  async selectChatGPTAccount(accountId: string) {
+    if (!accountId) return;
+    await this.perform(async () => {
+      this.chatgpt.set(await this.request('/auth/chatgpt/account', chatgptSessionSchema, { accountId }));
+      await this.checkProvider();
+    });
+  }
+  async selectChatGPTModel(model: string) {
+    await this.perform(async () => {
+      this.chatgpt.set(await this.request('/auth/chatgpt/model', chatgptSessionSchema, { model }));
+      await this.checkProvider();
+    });
+  }
+  async disconnectChatGPT() {
+    const accountId = this.chatgpt()?.accountId; if (!accountId) return;
+    await this.perform(async () => {
+      this.chatgpt.set(await this.request('/auth/chatgpt/disconnect', chatgptSessionSchema, { accountId }));
+      await this.checkProvider();
+    });
+  }
+  async acknowledgeWelcome() {
+    this.welcomeDismissedFor.set(this.chatgpt()?.accountId ?? null);
+    await this.perform(async () => {
+      this.chatgpt.set(await this.request('/auth/chatgpt/welcome', chatgptSessionSchema, {}));
+    });
   }
   private async perform(action: () => Promise<void>) {
     if (this.busy()) return;
@@ -133,7 +199,12 @@ export class AppComponent implements OnInit, OnDestroy {
         throw new Error(status?.message ?? 'Check the provider connection before preparing a lesson.');
       }
       const config = createAttemptSchema.parse({ mode: this.mode, difficulty: this.difficulty });
-      this.setAttempt(await this.request('/attempts', attemptSchema, config));
+      try { this.setAttempt(await this.request('/attempts', attemptSchema, config)); }
+      catch (error) {
+        this.error.set(error instanceof Error ? error.message : 'Generation could not be completed.');
+        await this.checkProvider(); // Read the stored restriction; never clear a quota failure automatically.
+        throw error;
+      }
       this.focusHeading();
     });
   }
@@ -177,7 +248,7 @@ export class AppComponent implements OnInit, OnDestroy {
     return `${Math.floor(total / 60).toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}`;
   }
   lessonLabel(mode: string) { return mode === 'mixed' ? 'Mixed practice' : mode === 'part5' ? 'Part 5 · Incomplete sentences' : 'Part 7 · Reading comprehension'; }
-  sourceLabel(provider: string) { return provider === 'fixture' ? 'Sample lesson · fixture mode' : provider === 'openai' ? 'AI-generated lesson · OpenAI' : 'Source unknown · older saved lesson'; }
+  sourceLabel(provider: string) { return provider === 'fixture' ? 'Sample lesson · fixture mode' : provider === 'chatgpt' ? 'AI-generated lesson · ChatGPT plan' : provider === 'openai' ? 'AI-generated lesson · OpenAI API' : 'Source unknown · older saved lesson'; }
   checkedTime(value: string) { return new Date(value).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
   optionText(question: Question, id: OptionId | null) { return id ? `${id}. ${question.options.find(o => o.id === id)?.text ?? ''}` : 'Unanswered'; }
   item(id: string) { return this.result()?.items.find(i => i.questionId === id); }

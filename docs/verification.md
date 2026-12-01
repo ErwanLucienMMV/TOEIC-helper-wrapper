@@ -6,11 +6,12 @@ Verified locally on December 1, 2026 using production Docker images and Chromium
 | --- | --- |
 | Angular production build and NestJS TypeScript build | Passed |
 | Compose configuration | Exactly `web` and `api`; only loopback `${WEB_PORT:-8080}` published; API private; SQLite volume configured |
-| API, schema, persistence, provider tests | 7 passed |
-| Real-browser acceptance flows | 5 passed, also on an internal Docker network without internet access |
+| API, schema, persistence, provider/authentication tests | 12 passed |
+| Real-browser acceptance flows | 8 passed, also on an internal Docker network without internet access |
 | Desktop/mobile screenshot review | Passed after correcting the production stylesheet loader to work with CSP |
 | Production dependency audit | No known vulnerabilities reported |
-| Live OpenAI generation | **Unverified: no credentials used** |
+| Live API-key generation | **Unverified: no credentials used** |
+| Live ChatGPT subscription sign-in and generation | **Pending the user's real sign-in/consent and OpenAI account/client admission** |
 
 The API tests cover all six mode/difficulty fixtures, question counts, invalid options and evidence, generation time exclusion, original Start timestamp, blanks, guesses, reasoning, runtime request validation, duplicate/unknown question rejection, concurrent/changed Submit retries, invalid transitions, JSON errors, failure recovery, and reopening SQLite. Provider tests use a mocked SDK client to verify Structured Output request configuration and handling for refusals, incomplete/invalid responses, timeouts, rate limits, connection errors, and denied access. They do not prove live model availability or generation quality.
 
@@ -19,6 +20,14 @@ Provider status tests additionally verify fixture/missing configuration checks m
 Chromium completes a mixed lesson with one blank, a correct but unsure answer, and reasoning. It checks Ready privacy, hidden question content until Start, draft and timer recovery after refresh, unanswered count, confirmation cancellation and acceptance, score, exact evidence, immutable retries, result recovery, and creating another lesson. Separate flows check retry after a provider failure and a mobile challenging Part 7 lesson with keyboard selection. The complete flows were run against containers on `internal: true`, using already-built images and no API key.
 
 Two additional flows verify the fixture warning before generation, saved lesson provenance after a provider change, continuing a prepared lesson with a failed connection check, blocking generation up front on a rejected key, and manual recheck recovery. The provider banner is checked on app load and again before generating new content.
+
+The subscription integration adds real HTTP OAuth/code exchange against a local mock identity server, with JOSE-signed tokens and JWKS verification. API tests reject wrong nonce/audience/issuer/signature, preserve an active account after cancelled or failed sign-in, distinguish identity-only permission, reuse client/host IDs, verify encrypted record persistence/permissions, serialize simultaneous refreshes, preserve credentials on outages, handle terminal refresh failure and remote revocation, discover visible models, and stream through the actual OpenAI SDK. Interrupted, incomplete, refused, unsupported, and invalid lessons are rejected. A stream held open after its first event is aborted by the total deadline, producing a retryable timeout without saving partial content. Quota/ineligibility pauses persist and block further upstream generation. The HTTP flow also checks origin/cookie protections and completion of a prepared lesson after disconnect.
+
+Three Chromium flows use the production Angular build with the API and local mock OpenAI server: complete browser redirects and first-use confirmation, a streamed lesson with private reasoning and saved review after disconnect, quota pause/recheck with no fixture substitution, and mobile identity-only consent followed by plan permission, renewal, and distinct same-email registrations. These tests make no real subscription calls. Desktop and mobile subscription screenshots were inspected.
+
+The Docker test runner forwards its internal configured loopback origin to the Compose `web` service. This preserves application Host/Origin checks during networked browser tests; it does not weaken the production guard or publish another host port. Use the same `WEB_PORT` as the test API. The new browser flows use separate temporary API/identity instances inside the test container, without adding Compose services.
+
+A disposable deployment returned a clean callback redirect with `Referrer-Policy: no-referrer`; a sentinel callback code/state was absent from both Nginx log channels. Runtime vault permissions were `0700` for the directory and `0600` for the key/encrypted record. No real credentials were inspected. The live app still reported `signed_out` with no saved registrations, so live eligibility and inference are not marked verified.
 
 A separate check submitted a fixture attempt, restarted the deployed API container, and verified the exact saved result. Served JavaScript and CSS were checked for private fixture content and credential configuration; the browser suite also guards the JavaScript asset and checks that the layout stylesheet applies.
 

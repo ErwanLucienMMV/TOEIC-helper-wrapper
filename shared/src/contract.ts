@@ -9,6 +9,14 @@ export const startSchema = z.object({}).strict();
 const id = z.string().min(1).max(100);
 const text = z.string().trim().min(1);
 const timestamp = z.iso.datetime();
+export const providerKindSchema = z.enum(['fixture', 'openai', 'unknown']);
+export const providerStatusSchema = z.object({
+  provider: providerKindSchema,
+  state: z.enum(['fixture', 'connected', 'configuration_error', 'authentication_error', 'model_error', 'rate_limited', 'unavailable']),
+  model: text.nullable(), checkedAt: timestamp, message: text,
+}).strict();
+export type ProviderKind = z.infer<typeof providerKindSchema>;
+export type ProviderStatus = z.infer<typeof providerStatusSchema>;
 export const passageSchema = z.object({ id, title: text, text }).strict();
 export const questionSchema = z.object({
   id, part: z.enum(['part5', 'part7']), prompt: text,
@@ -31,7 +39,7 @@ export const resultSchema = z.object({
   elapsedMs: z.number().int().nonnegative(), correctCount: z.number().int().nonnegative(),
   totalCount: z.number().int().nonnegative(), items: z.array(resultItemSchema),
 }).strict();
-const summary = { attemptId: id, title: text, questionCount: z.number().int().positive(), ...createAttemptSchema.shape };
+const summary = { attemptId: id, title: text, questionCount: z.number().int().positive(), provider: providerKindSchema, ...createAttemptSchema.shape };
 export const readySchema = z.object({ ...summary, status: z.literal('ready') }).strict();
 export const inProgressSchema = z.object({
   ...summary, status: z.literal('in_progress'), startedAt: timestamp,

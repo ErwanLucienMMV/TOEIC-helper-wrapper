@@ -17,11 +17,12 @@ export function appModule(store: AttemptStore, provider: QuestionProvider = new 
   class AttemptsController {
     private generating = false;
     @Get('health') health() { return { status: 'ok' }; }
+    @Get('provider-status') providerStatus() { return provider.connectionStatus(); }
     @Post('attempts') async create(@Body() body: unknown) {
       const config = parse(createAttemptSchema, body);
       if (this.generating) throw new AppError(429, 'GENERATION_BUSY', 'An exercise is already being generated. Please wait a moment.', true);
       this.generating = true;
-      try { return store.create(config, await provider.generate(config)); }
+      try { return store.create(config, await provider.generate(config), provider.kind()); }
       finally { this.generating = false; }
     }
     @Get('attempts/:id') get(@Param('id') id: string) { return store.get(attemptId(id)); }

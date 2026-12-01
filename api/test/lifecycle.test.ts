@@ -41,7 +41,9 @@ test('ready is private, starts are idempotent, first result is immutable, databa
   const path = join(dir, 'test.sqlite');
   let store = new AttemptStore(path);
   try {
-    const ready = store.create(config, fixture(config));
+    assert.equal(store.create(config, fixture(config)).provider, 'unknown', 'old or unrecorded sources must not be guessed');
+    const ready = store.create(config, fixture(config), 'fixture');
+    assert.equal(ready.provider, 'fixture');
     assert.equal(ready.status, 'ready'); noKey(ready);
     assert.ok(!('questions' in ready)); assert.ok(!('startedAt' in ready));
     assert.throws(() => store.submit(ready.attemptId, []), /Start the lesson/);
@@ -64,6 +66,7 @@ test('ready is private, starts are idempotent, first result is immutable, databa
     assert.throws(() => store.start(ready.attemptId), /already submitted/);
     store.close(); store = new AttemptStore(path);
     const restored = store.get(ready.attemptId);
+    assert.equal(restored.provider, 'fixture');
     assert.equal(restored.status, 'submitted'); if (restored.status === 'submitted') assert.deepEqual(restored.result, result);
     assert.throws(() => store.get('missing'), /could not be found/);
   } finally { store.close(); rmSync(dir, { recursive: true }); }
@@ -81,7 +84,9 @@ test('runtime request schemas reject malformed inputs', () => {
 test('HTTP contract: JSON errors, failure recovery, validation and concurrent submissions', async () => {
   const store = new AttemptStore(':memory:');
   let fail = true;
-  const app = await NestFactory.create(appModule(store, { async generate(c) {
+  const app = await NestFactory.create(appModule(store, { kind: () => 'fixture', async connectionStatus() {
+    return { provider: 'fixture', state: 'fixture', model: null, checkedAt: new Date().toISOString(), message: 'Sample questions.' };
+  }, async generate(c) {
     if (fail) { fail = false; throw new AppError(504, 'PROVIDER_TIMEOUT', 'Generation timed out. Retry.', true); }
     return fixture(c);
   } }), { logger: false });
@@ -90,6 +95,9 @@ test('HTTP contract: JSON errors, failure recovery, validation and concurrent su
   const base = await app.getUrl();
   const post = (path: string, body: unknown) => fetch(base + '/api/v1' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   try {
+    const status = await fetch(base + '/api/v1/provider-status');
+    assert.equal(status.status, 200);
+    assert.equal((await status.json() as {state: string}).state, 'fixture');
     const failed = await post('/attempts', config);
     assert.equal(failed.status, 504); assert.deepEqual(await failed.json(), { error: { code: 'PROVIDER_TIMEOUT', message: 'Generation timed out. Retry.', retryable: true } });
     assert.equal((await post('/attempts', { ...config, extra: true })).status, 400);

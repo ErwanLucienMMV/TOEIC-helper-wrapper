@@ -11,6 +11,15 @@
   <div class="workspace">
     <header class="topbar"><span>TOEIC <span class="topbar-slash">/</span> <strong>Reading practice</strong></span><span class="personal-badge">Your personal study space</span></header>
     <main id="main">
+      <section class="provider-panel" aria-label="Lesson provider" [class.provider-connected]="!checkingProvider() && providerStatus()?.state === 'connected'" [class.provider-warning]="!checkingProvider() && providerStatus()?.state !== 'connected'">
+        <div class="provider-details" aria-live="polite"><span class="provider-caption">GENERATOR FOR NEW LESSONS</span><strong>{{ providerLabel() }}</strong>
+          @if (!checkingProvider()) { <p>{{ providerCheckError() || providerStatus()?.message }}</p>
+            @if (providerStatus(); as status) { <small>@if (status.model) { {{ status.model }} · }Checked {{ checkedTime(status.checkedAt) }}@if (status.provider === 'openai') { · Uses an API key, separate from your ChatGPT login. }</small> }
+          }
+        </div>
+        <button class="button secondary" (click)="checkProvider()" [disabled]="checkingProvider() || busy()" aria-label="Check provider connection again">{{ checkingProvider() ? 'Checking…' : 'Check again' }}</button>
+      </section>
+      @if (attempt(); as savedLesson) { <div class="lesson-source" [class.sample-source]="savedLesson.provider !== 'openai'">{{ sourceLabel(savedLesson.provider) }}<span>Saved content · no OpenAI connection needed to finish</span></div> }
       @if (storageWarning()) { <div class="notice" role="status">{{ storageWarning() }}</div> }
       @if (error()) {
         <div class="error-box" role="alert"><div><strong>Let’s try that again.</strong><p>{{ error() }}</p></div><div class="error-actions"><button class="button secondary" (click)="retry()" [disabled]="busy()">Retry</button><button class="text-button" (click)="newLesson()" [disabled]="busy()">New lesson</button></div></div>
@@ -28,7 +37,7 @@
             <label class="field-label" for="mode">Lesson type</label><select id="mode" [(ngModel)]="mode" [disabled]="busy()"><option value="mixed">Mixed practice · Parts 5 &amp; 7</option><option value="part5">Part 5 · Incomplete sentences</option><option value="part7">Part 7 · Reading comprehension</option></select>
             <fieldset class="difficulty"><legend>Difficulty</legend><div class="segmented"><label [class.selected]="difficulty === 'standard'"><input type="radio" name="difficulty" value="standard" [(ngModel)]="difficulty" [disabled]="busy()">Standard</label><label [class.selected]="difficulty === 'challenging'"><input type="radio" name="difficulty" value="challenging" [(ngModel)]="difficulty" [disabled]="busy()">Challenging</label></div></fieldset>
             <p class="difficulty-hint">{{ difficulty === 'standard' ? 'Everyday workplace English and clear, focused questions.' : 'Nuanced language, closer distractors, and paired reading.' }}</p>
-            <button class="button primary full" (click)="generate()" [disabled]="busy()">@if (busy()) { <span class="mini-spinner"></span> Preparing your lesson… } @else { Prepare lesson }</button><p class="card-footnote">Your timer starts only when you’re ready.</p>
+            <button class="button primary full" (click)="generate()" [disabled]="busy() || checkingProvider()">@if (busy()) { <span class="mini-spinner"></span> Preparing your lesson… } @else { Prepare lesson }</button><p class="card-footnote">Your timer starts only when you’re ready.</p>
           </section>
         </section>
         <section class="how-it-works" aria-labelledby="how-title"><div class="section-heading"><h2 id="how-title">A simple rhythm for better reading</h2><span>LESS PRESSURE. MORE UNDERSTANDING.</span></div><div class="how-grid"><article><span class="step-icon" aria-hidden="true">▤</span><h3>Read &amp; choose</h3><p>Work through original workplace questions. There’s no rush.</p></article><article><span class="step-icon" aria-hidden="true">✎</span><h3>Notice your thinking</h3><p>Mark unsure answers and add your reasoning whenever it helps.</p></article><article><span class="step-icon" aria-hidden="true">◎</span><h3>Learn from the review</h3><p>See clear explanations, distractor notes, and evidence from the text.</p></article></div></section>

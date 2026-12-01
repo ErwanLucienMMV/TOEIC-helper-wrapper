@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { Answer, Attempt, CreateAttempt, Result, attemptSchema, resultSchema } from '../../shared/src/contract';
+import { Answer, Attempt, CreateAttempt, ProviderKind, Result, attemptSchema, resultSchema } from '../../shared/src/contract';
 import { Exercise, validateExercise } from './exercise';
 import { AppError } from './errors';
 
@@ -31,20 +31,20 @@ export class AttemptStore {
     if (!row) throw new AppError(404, 'ATTEMPT_NOT_FOUND', 'This lesson could not be found. You can create a new lesson.');
     return row;
   }
-  create(config: CreateAttempt, input: Exercise): Attempt {
+  create(config: CreateAttempt, input: Exercise, provider: ProviderKind = 'unknown'): Attempt {
     const exercise = validateExercise(input, config);
     const id = randomUUID();
     const exerciseId = randomUUID();
     this.atomic(() => {
-      this.db.prepare('INSERT INTO exercises(id, payload) VALUES (?, ?)').run(exerciseId, JSON.stringify(exercise));
+      this.db.prepare('INSERT INTO exercises(id, payload) VALUES (?, ?)').run(exerciseId, JSON.stringify({ ...exercise, provider }));
       this.db.prepare('INSERT INTO attempts(id, exercise_id, mode, difficulty) VALUES (?, ?, ?, ?)').run(id, exerciseId, config.mode, config.difficulty);
     });
     return this.get(id);
   }
   get(id: string): Attempt {
     const row = this.row(id);
-    const exercise = JSON.parse(row.exercise) as Exercise;
-    const summary = { attemptId: row.id, title: exercise.title, questionCount: exercise.questions.length, mode: row.mode, difficulty: row.difficulty };
+    const exercise = JSON.parse(row.exercise) as Exercise & { provider?: ProviderKind };
+    const summary = { attemptId: row.id, title: exercise.title, questionCount: exercise.questions.length, mode: row.mode, difficulty: row.difficulty, provider: exercise.provider ?? 'unknown' };
     if (!row.started_at) return attemptSchema.parse({ ...summary, status: 'ready' });
     // Whitelist the public fields rather than stripping a private key opportunistically.
     const questions = exercise.questions.map(q => ({ id: q.id, part: q.part, prompt: q.prompt,

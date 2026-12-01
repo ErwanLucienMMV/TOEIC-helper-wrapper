@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit, signal, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { z } from 'zod';
-import { ActiveAttempt, Answer, Attempt, CreateAttempt, OptionId, Question, Result, attemptSchema, createAttemptSchema, draftSchema, errorSchema, resultSchema, startSchema, submitSchema } from '../../shared/src/contract';
+import { ActiveAttempt, Answer, Attempt, CreateAttempt, OptionId, Question, ProviderStatus, attemptSchema, createAttemptSchema, draftSchema, errorSchema, providerStatusSchema, resultSchema, startSchema, submitSchema } from '../../shared/src/contract';
 
 const ACTIVE_KEY = 'reading-room.active.v1';
 const draftKey = (id: string) => `reading-room.draft.v1.${id}`;
@@ -18,6 +18,21 @@ export class AppComponent implements OnInit, OnDestroy {
   readonly storageWarning = signal('');
   readonly confirming = signal(false);
   readonly now = signal(Date.now());
+  readonly providerStatus = signal<ProviderStatus | null>(null);
+  readonly checkingProvider = signal(false);
+  readonly providerCheckError = signal('');
+  readonly providerLabel = computed(() => {
+    if (this.checkingProvider()) return 'Checking lesson provider…';
+    if (this.providerCheckError()) return 'Provider status unavailable';
+    const state = this.providerStatus()?.state;
+    return state === 'fixture' ? 'Fixture mode · sample lessons'
+      : state === 'connected' ? 'OpenAI connected'
+      : state === 'authentication_error' ? 'OpenAI key rejected'
+      : state === 'configuration_error' ? 'OpenAI setup needed'
+      : state === 'model_error' ? 'OpenAI model access needs attention'
+      : state === 'rate_limited' ? 'OpenAI rate limit'
+      : 'OpenAI unavailable';
+  });
   private clockOffset = 0;
   private interval = setInterval(() => this.now.set(Date.now() + this.clockOffset), 500);
   private retryAction: (() => Promise<void>) | null = null;
@@ -37,6 +52,7 @@ export class AppComponent implements OnInit, OnDestroy {
   readonly progress = computed(() => this.active() ? 100 * this.answered() / this.active()!.questionCount : 0);
 
   async ngOnInit() {
+    void this.checkProvider();
     const id = this.read(ACTIVE_KEY);
     if (id) await this.perform(() => this.restore(id));
     this.loading.set(false);
@@ -50,9 +66,9 @@ export class AppComponent implements OnInit, OnDestroy {
     try { value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value); }
     catch { this.storageWarning.set('Your draft could not be saved in this browser. Keep this tab open until you submit.'); }
   }
-  private async request<T>(path: string, schema: z.ZodType<T>, body?: unknown): Promise<T> {
+  private async request<T>(path: string, schema: z.ZodType<T>, body?: unknown, timeoutMs = 145_000): Promise<T> {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 145_000);
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await fetch(`/api/v1${path}`, {
         method: body === undefined ? 'GET' : 'POST',
@@ -72,6 +88,18 @@ export class AppComponent implements OnInit, OnDestroy {
       if (error instanceof z.ZodError) throw new Error('The server returned an unexpected response. Please retry.');
       throw error;
     } finally { clearTimeout(timeout); }
+  }
+  async checkProvider(): Promise<ProviderStatus | null> {
+    this.checkingProvider.set(true); this.providerCheckError.set('');
+    try {
+      const status = await this.request('/provider-status', providerStatusSchema, undefined, 15_000);
+      this.providerStatus.set(status);
+      return status;
+    } catch {
+      this.providerStatus.set(null);
+      this.providerCheckError.set('The provider status could not be checked. Check that the API is running, then try again.');
+      return null;
+    } finally { this.checkingProvider.set(false); }
   }
   private async perform(action: () => Promise<void>) {
     if (this.busy()) return;
@@ -100,6 +128,10 @@ export class AppComponent implements OnInit, OnDestroy {
   }
   async generate() {
     await this.perform(async () => {
+      const status = await this.checkProvider();
+      if (!status || (status.state !== 'connected' && status.state !== 'fixture')) {
+        throw new Error(status?.message ?? 'Check the provider connection before preparing a lesson.');
+      }
       const config = createAttemptSchema.parse({ mode: this.mode, difficulty: this.difficulty });
       this.setAttempt(await this.request('/attempts', attemptSchema, config));
       this.focusHeading();
@@ -145,6 +177,8 @@ export class AppComponent implements OnInit, OnDestroy {
     return `${Math.floor(total / 60).toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}`;
   }
   lessonLabel(mode: string) { return mode === 'mixed' ? 'Mixed practice' : mode === 'part5' ? 'Part 5 · Incomplete sentences' : 'Part 7 · Reading comprehension'; }
+  sourceLabel(provider: string) { return provider === 'fixture' ? 'Sample lesson · fixture mode' : provider === 'openai' ? 'AI-generated lesson · OpenAI' : 'Source unknown · older saved lesson'; }
+  checkedTime(value: string) { return new Date(value).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
   optionText(question: Question, id: OptionId | null) { return id ? `${id}. ${question.options.find(o => o.id === id)?.text ?? ''}` : 'Unanswered'; }
   item(id: string) { return this.result()?.items.find(i => i.questionId === id); }
   passageTitle(id: string) { return this.active()?.passages.find(p => p.id === id)?.title ?? 'Source'; }

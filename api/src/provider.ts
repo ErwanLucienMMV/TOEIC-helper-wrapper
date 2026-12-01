@@ -1,13 +1,50 @@
 import OpenAI from 'openai';
 import { zodTextFormat } from 'openai/helpers/zod';
-import { CreateAttempt } from '../../shared/src/contract';
+import { CreateAttempt, ProviderKind, ProviderStatus, providerStatusSchema } from '../../shared/src/contract';
 import { Exercise, exerciseSchema, validateExercise } from './exercise';
 import { fixture } from './fixture';
 import { AppError } from './errors';
 
-export interface QuestionProvider { generate(config: CreateAttempt): Promise<Exercise>; }
+export interface QuestionProvider {
+  generate(config: CreateAttempt): Promise<Exercise>;
+  kind(): ProviderKind;
+  connectionStatus(): Promise<ProviderStatus>;
+}
 export class Provider implements QuestionProvider {
-  constructor(private readonly makeClient: (options: ConstructorParameters<typeof OpenAI>[0]) => Pick<OpenAI, 'responses'> = options => new OpenAI(options)) {}
+  constructor(private readonly makeClient: (options: ConstructorParameters<typeof OpenAI>[0]) => Pick<OpenAI, 'responses' | 'models'> = options => new OpenAI(options)) {}
+  kind(): ProviderKind {
+    const name = process.env.QUESTION_PROVIDER ?? 'fixture';
+    return name === 'fixture' || name === 'openai' ? name : 'unknown';
+  }
+  private checking: Promise<ProviderStatus> | null = null;
+  connectionStatus(): Promise<ProviderStatus> {
+    // Share concurrent checks; do not cache a successful credential check indefinitely.
+    if (this.checking) return this.checking;
+    this.checking = this.checkConnection().finally(() => { this.checking = null; });
+    return this.checking;
+  }
+  private async checkConnection(): Promise<ProviderStatus> {
+    const provider = this.kind();
+    const model = provider === 'openai' ? process.env.OPENAI_MODEL?.trim() || null : null;
+    const status = (state: ProviderStatus['state'], message: string) => providerStatusSchema.parse({
+      provider, state, model, checkedAt: new Date().toISOString(), message,
+    });
+    if (provider === 'fixture') return status('fixture', 'Sample questions are enabled. OpenAI is not being used for new lessons.');
+    if (provider === 'unknown') return status('configuration_error', 'Choose OpenAI or fixture mode in the API configuration.');
+    const apiKey = process.env.OPENAI_API_KEY?.trim();
+    if (!apiKey || !model) return status('configuration_error', 'An API key and model are required. Update the API configuration, restart the API, then check again.');
+    try {
+      const client = this.makeClient({ apiKey, timeout: 10_000, maxRetries: 0 });
+      await client.models.retrieve(model);
+      return status('connected', 'API key accepted and configured model accessible. Billing and lesson generation are checked when you prepare a lesson.');
+    } catch (error) {
+      if (error instanceof OpenAI.AuthenticationError) return status('authentication_error', 'The API key was rejected. It may be invalid, revoked, or expired. Update the API configuration and check again.');
+      if (error instanceof OpenAI.PermissionDeniedError) return status('model_error', 'OpenAI denied this check. Check the API key’s model-read permission and access to the configured model.');
+      if (error instanceof OpenAI.NotFoundError) return status('model_error', 'The configured model is unavailable to this API key. Check its name and your model access.');
+      if (error instanceof OpenAI.RateLimitError) return status('rate_limited', 'OpenAI is rate-limiting the check. Wait and try again; check your quota if this continues.');
+      return status('unavailable', 'OpenAI could not be reached or checked. Check your connection and try again.');
+    }
+  }
   async generate(config: CreateAttempt): Promise<Exercise> {
     const provider = process.env.QUESTION_PROVIDER ?? 'fixture';
     if (provider === 'fixture') return fixture(config);

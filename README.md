@@ -16,7 +16,11 @@ Open **http://127.0.0.1:8080**. On macOS/Linux, use `cp .env.example .env` for t
 Port 8080 must be free. If another local service uses it, stop that service before starting the default configuration.
 
 - **Fixture mode:** keep `QUESTION_PROVIDER=fixture`. All six mode/difficulty combinations work without credentials or runtime internet access after building. Fixtures are a small, repeatable practice set; new lessons reuse their content.
-- **OpenAI mode:** set `QUESTION_PROVIDER=openai`, a real `OPENAI_API_KEY`, and `OPENAI_MODEL` in your ignored `.env`. The example model is `gpt-4.1-mini`; choose a model available to your account that supports the Responses API and Structured Outputs. Run `docker compose up --build` again after changes. Only generation requires an internet connection.
+- **OpenAI mode:** set `QUESTION_PROVIDER=openai`, a real `OPENAI_API_KEY`, and `OPENAI_MODEL` in your ignored `.env`. The example model is `gpt-4.1-mini`; choose a model available to your account that supports the Responses API and Structured Outputs. Run `docker compose up --build` again after changes. Connection checks and generation require an internet connection.
+
+The provider banner checks the connection when you open the app and again before preparing a lesson. **Check again** refreshes it manually. Fixture mode clearly says **sample lessons**. OpenAI mode checks the API key and configured model through the model metadata endpoint, without generating content. Restricted keys need model-read permission for this check. A successful check confirms authentication/model access, not billing, quota, or Structured Output generation. These are verified by the generation request itself.
+
+This app uses an OpenAI API key, separate from a ChatGPT login. If a key is rejected, update it in `.env`, recreate the API with `docker compose up -d api`, then check again. It never silently replaces failed OpenAI generation with fixtures. Each saved lesson records its provider; older lessons without that metadata show **Source unknown**. Once prepared, a lesson can be completed even if the OpenAI connection is lost.
 
 The timer starts when you click **Start lesson**, with no time limit. Answers, unsure flags, and optional reasoning save in your browser during practice. Submit to save a permanent local result and review explanations, distractor notes, and exact Part 7 evidence. Blank answers require confirmation and count as incorrect. The displayed score is a raw practice score, not a scaled TOEIC estimate.
 
@@ -28,7 +32,7 @@ Exactly two Compose services run: `web` serves the production frontend using Ngi
 
 Only the API reads the OpenAI environment variables. `.env` and runtime data are ignored by Git and excluded from Docker build contexts. Credentials are runtime environment values, never build arguments. Do not commit keys. No external fonts, analytics, or browser calls to OpenAI are used.
 
-OpenAI receives only lesson mode, difficulty, and generation instructions, with response storage disabled. Answers, confidence flags, and reasoning never go to OpenAI. Drafts remain in browser storage; submitted answers and reasoning are stored in the local SQLite volume. Feedback explains questions and options and does not evaluate your reasoning.
+During generation, OpenAI receives only lesson mode, difficulty, and generation instructions, with response storage disabled. Connection checks retrieve metadata for the configured model using the server-side API key. Answers, confidence flags, and reasoning never go to OpenAI. Drafts remain in browser storage; submitted answers and reasoning are stored in the local SQLite volume. Feedback explains questions and options and does not evaluate your reasoning.
 
 Private fixtures, answer keys, and provider code are included only in the API image. Ready responses contain metadata only. In-progress responses expose public questions and passages only. Grading is deterministic; the first accepted result and original timestamps survive retries and restarts. See [the v1 API contract](docs/api-contract.md).
 

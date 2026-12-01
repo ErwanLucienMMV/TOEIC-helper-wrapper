@@ -18,7 +18,7 @@ test('Responses Structured Outputs generation and provider failures are classifi
     assert.equal(JSON.stringify(request).includes('selectedOptionId'), false);
     if (failure) throw failure;
     return response;
-  } } } as unknown as Pick<OpenAI, 'responses'>;
+  } } } as unknown as Pick<OpenAI, 'responses' | 'models'>;
   const provider = new Provider(options => { assert.equal(options?.maxRetries, 0); assert.equal(options?.timeout, 120_000); return client; });
   const code = (expected: string) => (error: unknown) => error instanceof AppError && (error.getResponse() as { error: { code: string } }).error.code === expected;
   try {

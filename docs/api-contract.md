@@ -37,7 +37,7 @@ Omitted questions and null selections count as unanswered and incorrect. `guesse
 
 ## Attempt responses
 
-All statuses share `{ attemptId, status, title, questionCount, mode, difficulty }`.
+All statuses share `{ attemptId, status, title, questionCount, mode, difficulty, provider }`. `provider` is `"fixture" | "openai" | "unknown"` and records the source at generation time, independently of the current provider configuration. Historical exercises without recorded provenance return `unknown`.
 
 | Status | Additional fields |
 | --- | --- |
@@ -54,8 +54,17 @@ All statuses share `{ attemptId, status, title, questionCount, mode, difficulty 
 | `GET /attempts/:id` | None | `200` status-appropriate attempt |
 | `POST /attempts/:id/submit` | `{ answers: Answer[] }` | `200 Result` |
 | `GET /health` | None | `200 { status: "ok" }` |
+| `GET /provider-status` | None | `200` provider connection status (see below) |
 
-Mixed lessons contain three Part 5 and three Part 7 questions. Single-part lessons contain four. The UI defaults to mixed/standard. Only `POST /attempts` calls the question provider; generation is validated before an exercise/attempt is saved. Provider failures save no partial attempt. A single-user generation guard returns `GENERATION_BUSY` for overlapping generation calls.
+Mixed lessons contain three Part 5 and three Part 7 questions. Single-part lessons contain four. The UI defaults to mixed/standard. Only `POST /attempts` generates content; generation is validated before an exercise/attempt is saved. Provider failures save no partial attempt. A single-user generation guard returns `GENERATION_BUSY` for overlapping generation calls.
+
+### Provider connection status
+
+`GET /provider-status` returns `{ provider, state, model, checkedAt, message }`, validated by the shared `providerStatusSchema`. `provider` is `fixture`, `openai`, or `unknown`; `model` is a model name or null; `checkedAt` is UTC ISO 8601. `state` is one of `fixture`, `connected`, `configuration_error`, `authentication_error`, `model_error`, `rate_limited`, or `unavailable`. Expected connection failures are represented in this `200` status response rather than an error envelope. Unexpected server errors retain the documented `500` envelope.
+
+Fixture/missing configuration checks require no upstream request. With OpenAI configured, the API calls the official SDK's `models.retrieve` with a 10-second timeout and no retries. Concurrent checks share a single pending request; completed responses are not cached. A 401 means the key was rejected (invalid/revoked/expired), 403/404 indicate permission/model access problems, and 429 indicates a rate limit. Safe messages never return credentials or upstream error bodies. The model endpoint requires model-read permission. A `connected` result verifies key acceptance and model metadata access only; generation permissions, billing/quota, and Structured Output support are not guaranteed. See the [official model endpoint](https://developers.openai.com/api/reference/resources/models/methods/retrieve/).
+
+The browser checks on load, on manual **Check again**, and immediately before generation. A failed preflight prevents a new generation request. Existing saved lessons remain usable with a failed connection check. There is no automatic fallback to fixture content, and this app does not use a ChatGPT login session.
 
 First Start saves the server's timestamp in a SQLite transaction. Repeated Start while in progress returns the exact original timestamp and public exercise. Generation and Ready time are excluded. The visible timer is derived from that timestamp and the HTTP server Date header; tab inactivity and refresh do not reset it. Submission elapsed time uses the server clock, not the browser timer.
 

@@ -6,6 +6,10 @@ dist
 .env.*
 !.env.example
 data
+*.sqlite*
 test-results
 playwright-report
 *.log
+backups
+*.tgz
+*.tar.gz

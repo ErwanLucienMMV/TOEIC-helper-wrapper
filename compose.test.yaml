@@ -1,0 +1,14 @@
+# Use only with a separate project, e.g. -p reading-room-checks.
+# Two services, no published ports, no credentials, and no runtime internet.
+services:
+  api:
+    environment:
+      QUESTION_PROVIDER: fixture
+      OPENAI_API_KEY: ""
+      CHATGPT_ENCRYPTION_KEY: ""
+      WEB_PORT: "8080"
+  web:
+    ports: !reset []
+networks:
+  default:
+    internal: true

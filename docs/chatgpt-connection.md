@@ -49,6 +49,8 @@ By default the encryption key is generated once beside the encrypted record. Thi
 
 Back up the data volume and its matching key together, or preserve the externally managed key separately. Restore the original key on a decryption error; never delete existing lesson/result data to repair sign-in. Disconnect clears local tokens but deliberately retains non-secret account/client registration metadata and the host ID.
 
+See [configuration](configuration.md) for all environment settings and [operations](operations.md#consistent-backups) for consistent backup/restore commands. After changing `WEB_PORT`, apply it to both services with `docker compose up -d --wait`.
+
 ## Generation implementation
 
 The selected account's model catalog is discovered through the subscription route and cached briefly. Only visible models are offered. The official SDK sends a streaming Responses request with developer instructions, `store: false`, and the same strict Zod Structured Output format used for lesson validation. Unsupported subscription parameters such as `max_output_tokens` are omitted. A 120-second deadline covers the complete inference stream, including a stream that opens and then stalls. Only a completed, non-refusal response with valid exercise structure/counts/options/evidence is saved. Interrupted streams and quota failures save no partial exercise.

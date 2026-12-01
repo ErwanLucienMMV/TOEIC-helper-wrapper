@@ -4,6 +4,8 @@ Base path: `/api/v1`. Requests and responses are JSON, IDs are opaque nonempty s
 
 ## Shared data
 
+For deployment environment variables, provider selection precedence, and operational recovery, see the [configuration reference](configuration.md) and [operations guide](operations.md). These do not change the v1 request/response contract.
+
 ```ts
 type OptionId = 'A' | 'B' | 'C' | 'D';
 type Mode = 'part5' | 'part7' | 'mixed';

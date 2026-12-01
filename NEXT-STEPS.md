@@ -73,4 +73,6 @@ The official SDK streaming path, strict format request, and semantic validation 
 
 ## Remaining live acceptance
 
+Setup and maintenance are documented in the [three-command quickstart](README.md#start-in-three-commands), [configuration reference](docs/configuration.md), and [operations guide](docs/operations.md). The latter includes isolated checks that preserve personal data and use no real provider credentials.
+
 Open the running local app, select ChatGPT subscription, complete Continue with ChatGPT, and review the plan permission. If the account connects, prepare one lesson and verify the source is ChatGPT plan. Record real success or the exact safe eligibility/model error in `docs/verification.md`; never record tokens, codes, authorization URLs, or credentials. Do not claim live acceptance is complete merely because the automated suite passes. Continue to commit/push requested changes and preserve local lesson data.

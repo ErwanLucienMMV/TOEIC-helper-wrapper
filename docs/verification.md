@@ -1,6 +1,16 @@
 # Verification
 
-Verified locally on December 1, 2026 using production Docker images and Chromium.
+Verified locally on December 1, 2026 using production Docker images and Chromium. Setup, operations, and the complete automated suite were rechecked on December 2, 2026 as recorded below.
+
+## Configuration and documentation verification, December 2
+
+- First launch is documented as three commands from an existing checkout with Docker installed/running: preserve/create `.env`, edit it, and build/start Compose. All five installation settings, provider preference precedence, browser-origin storage, and test overrides have a [configuration reference](configuration.md).
+- The committed [isolated check recipe](operations.md#isolated-checks) built and started successfully: exactly two services, no published ports, blank credentials, fixture source, matching internal callback port, and an internal Docker network. All **12 API tests and 8 Chromium tests passed** using its three commands. No real provider credentials were used.
+- The documented backup/restore commands were exercised against disposable fixture data. The archive included SQLite database/journal files and encrypted-vault/key files, excluded itself, and was copied through `docker compose cp`. Restored bytes and Unix permissions matched before startup; the restored API started healthy and returned the exact saved result.
+- Changing the disposable API's environment recreated the API and restarted its dependent web service successfully. Production Compose configuration validation passed. Markdown file links and Git whitespace checks passed.
+- The personal deployment remained running on `127.0.0.1:18080`; its settings and volume were not changed. Live ChatGPT eligibility/generation and live API-key generation remain unverified.
+
+## Application verification, December 1
 
 | Check | Result |
 | --- | --- |

@@ -1,64 +1,73 @@
 # Reading Room
 
-A personal TOEIC Reading practice app: Angular 21, NestJS 11, shared Zod runtime schemas, and volume-backed SQLite. Original practice material, not an official ETS product.
+A personal TOEIC Reading practice app: Angular 21, NestJS 11, shared Zod schemas, and SQLite. Original practice material, not an official ETS product.
 
-ChatGPT subscription sign-in is implemented alongside API-key and offline sample modes. See [connection setup](docs/chatgpt-connection.md), [implementation progress](NEXT-STEPS.md), and the [prerequisite review](docs/chatgpt-subscription-readiness.md). Live account/client eligibility and successful subscription generation still require your sign-in and consent.
+## Start in three commands
 
-## Launch
-
-Install and start Docker Desktop with Linux containers. No host Node.js installation is needed.
+Install and start Docker Desktop with Linux containers and a recent Docker Compose v2. From this checkout in PowerShell:
 
 ```powershell
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+notepad .env
+docker compose up --build -d --wait
 ```
 
-Set `WEB_PORT` in `.env` to a free port, then start the app:
+In the editor, choose a free `WEB_PORT` (default `8080`) and save. Open **http://127.0.0.1:<WEB_PORT>**. This machine uses **http://127.0.0.1:18080**. An existing `.env` is preserved. No host Node.js installation is needed; image downloads/builds need internet on the first launch.
+
+On macOS/Linux, the equivalent three commands are:
+
+```sh
+test -f .env || cp .env.example .env
+vi .env
+docker compose up --build -d --wait
+```
+
+Choose your lesson source:
+
+| Source | Configuration |
+| --- | --- |
+| Offline samples | Leave `QUESTION_PROVIDER=fixture`; no credentials or runtime internet needed. Content is a small, repeatable set. |
+| ChatGPT subscription | Set `QUESTION_PROVIDER=chatgpt`, or choose it under **Lesson source**. Click **Continue with ChatGPT**, approve plan usage, confirm first use, and select a discovered model. No API key or manual encryption-key setup is needed. |
+| OpenAI API key | Set `QUESTION_PROVIDER=openai`, `OPENAI_API_KEY`, and `OPENAI_MODEL` in `.env`. This uses API billing. |
+
+The app remembers explicit **Lesson source** choices; they override the initial environment default. The connection banner checks on load and before preparing a lesson. Expired sessions renew automatically where possible; unusable sessions request sign-in. Usage limits pause generation. Connection checks cannot guarantee allowance for the next request, and failures never silently switch sources.
+
+ChatGPT sign-in is implemented and tested against a local mock service. **Live account/client eligibility and successful subscription generation still require your sign-in, consent, and a real lesson.** See the [connection guide](docs/chatgpt-connection.md).
+
+## Practice
+
+Choose mode and difficulty, then prepare a lesson. All content is saved before **Ready**. **Start lesson** starts an untimed stopwatch. Answers, unsure flags, and optional reasoning save in your browser. Submit to save a permanent local result with explanations, distractor notes, and exact Part 7 evidence. Blank answers require confirmation and count as incorrect. The raw score is not a scaled TOEIC estimate.
+
+Prepared lessons remain usable after the provider disconnects or reaches a usage limit. Browser drafts belong to the current browser profile and origin; finish an active lesson before changing ports. Submitted results remain in the Docker data volume across restarts and port changes.
+
+## Configuration and maintenance
+
+After changing `.env`, apply it to **both** services:
 
 ```powershell
-docker compose up --build
+docker compose up -d --wait
 ```
 
-Open `http://127.0.0.1:<WEB_PORT>` (`8080` by default). On macOS/Linux, use `cp .env.example .env` for the first command. Defaults work without a `.env` too.
+This updates the API's OAuth callback as well as the published web port. Shell variables override `.env`. A container restart alone does not reread configuration. After source updates, use `docker compose up --build -d --wait`.
 
-Choose any free host port by setting `WEB_PORT` in `.env`, for example `WEB_PORT=18080` gives **http://127.0.0.1:18080**. You can also set `WEB_PORT` in your shell; shell values override `.env`. After changing the port, run `docker compose up -d web` to apply it; no image rebuild or Compose override file is needed. The container ports stay internal and unchanged, and the browser continues using same-origin `/api/` requests.
+`docker compose down` stops the app and preserves server data. **Do not add `--volumes` to your normal deployment:** that deletes saved lessons, results, and connections. Back up before upgrades; see [operations and recovery](docs/operations.md).
 
-- **Fixture mode:** keep `QUESTION_PROVIDER=fixture`. All six mode/difficulty combinations work without credentials or runtime internet access after building. Fixtures are a small, repeatable practice set; new lessons reuse their content.
-- **ChatGPT subscription:** choose **ChatGPT subscription** under **Lesson source**, then **Continue with ChatGPT**. Review the separate permission to use your plan. Account/client eligibility and available models depend on OpenAI; a monthly subscription alone does not guarantee admission. Choose a discovered model, acknowledge the first-use confirmation, and prepare a lesson. No API key is required. See [the full connection guide](docs/chatgpt-connection.md).
-- **OpenAI mode:** set `QUESTION_PROVIDER=openai`, a real `OPENAI_API_KEY`, and `OPENAI_MODEL` in your ignored `.env`. The example model is `gpt-4.1-mini`; choose a model available to your account that supports the Responses API and Structured Outputs. Run `docker compose up --build` again after changes. Connection checks and generation require an internet connection.
-
-`QUESTION_PROVIDER=fixture|openai|chatgpt` sets the initial provider. The **Lesson source** selector explicitly changes it and remembers your choice in the API volume; that saved choice takes precedence over the environment default. Select **Sample lessons** for offline practice. There is no automatic switch between providers or billing paths.
-
-The provider banner checks on load and before preparing a lesson. **Check again** refreshes it manually. API-key mode checks key/model metadata access, not billing or remaining allowance. Subscription mode verifies the saved session, plan permission, and account-specific model catalog; it likewise cannot promise enough allowance for the next lesson. Actual generation validates the completed exercise before saving it.
-
-In API-key mode, update a rejected key in `.env`, recreate the API with `docker compose up -d api`, and check again. In subscription mode, access tokens renew automatically; unusable or revoked sessions show **Sign-in required**. A confirmed usage limit pauses generation across refreshes and API restarts. Review **Manage usage**, then explicitly **Check again** after a reset or limit change. Re-login does not replenish allowance, and the app never silently substitutes fixtures or API-key billing. Each lesson records its source; older lessons without metadata show **Source unknown**. Prepared lessons remain usable offline or after disconnect.
-
-The timer starts when you click **Start lesson**, with no time limit. Answers, unsure flags, and optional reasoning save in your browser during practice. Submit to save a permanent local result and review explanations, distractor notes, and exact Part 7 evidence. Blank answers require confirmation and count as incorrect. The displayed score is a raw practice score, not a scaled TOEIC estimate.
-
-`docker compose down` stops the app and preserves lessons/results. Restart with `docker compose up`. The named `reading_data` volume holds `/data/reading.sqlite`. Deleting that volume deletes the saved server data. Browser drafts belong to the origin and browser profile you use; changing the host port creates a different browser origin, so finish an active lesson before changing it. The SQLite volume is shared across port changes.
+| Document | Contents |
+| --- | --- |
+| [Configuration reference](docs/configuration.md) | Every setting, defaults, precedence, ports, credentials, and test configuration |
+| [Operations and recovery](docs/operations.md) | Start/stop/update, backups and restoration, troubleshooting, isolated checks, and development |
+| [ChatGPT connection](docs/chatgpt-connection.md) | Sign-in, consent, accounts/models, renewal, usage limits, storage, and security |
+| [API contract](docs/api-contract.md) | Routes, runtime schemas, state transitions, and error responses |
+| [Verification record](docs/verification.md) | Completed checks and live acceptance still pending |
+| [Next steps](NEXT-STEPS.md) | Completed implementation plan and remaining real-account acceptance |
+| [Prerequisite review](docs/chatgpt-subscription-readiness.md) | Historical review that informed the subscription implementation |
 
 ## Privacy and architecture
 
-Exactly two Compose services run: `web` serves the production frontend using Nginx and proxies `/api/` to `api`; the API has no published host port. Only `127.0.0.1:${WEB_PORT:-8080}` is exposed. This is a local, single-user app with no authentication.
+Exactly two Compose services run: Nginx `web` serves Angular and proxies `/api/` to `api`; the API has no published host port. Only `127.0.0.1:${WEB_PORT:-8080}` is exposed. There is no app-access password: this is a local, single-user deployment. Provider sign-in authorizes generation, not access to the local app. Use a browser on the same computer and the documented loopback address.
 
-Only the API reads OpenAI credentials. `.env` and runtime data are ignored by Git and excluded from build contexts. Subscription tokens are encrypted in the local volume with owner-only permissions; an owner-only key is generated there unless `CHATGPT_ENCRYPTION_KEY` supplies an external key before first startup. A complete volume backup includes the default key, so encryption does not protect against someone who can read the entire volume. See [storage and recovery](docs/chatgpt-connection.md#storage-and-recovery). No credentials go into build arguments or frontend assets. No external fonts or analytics are used; the browser visits OpenAI only for the user-approved sign-in flow, while model requests stay in the API.
+Only the API reads credentials. `.env`, runtime data, and backup archives are excluded from Git and Docker build contexts. Subscription tokens use an encrypted server-side vault with owner-only permissions. The default generated key lives beside it; a full-volume copy includes that key. The [connection guide](docs/chatgpt-connection.md#storage-and-recovery) explains external keys and recovery. No credentials enter frontend assets or build arguments. No external fonts or analytics are used.
 
-During generation, OpenAI receives mode, difficulty, exercise schema, and generation instructions, with response storage disabled. Connection checks retrieve model metadata using the selected server-side credential. Answers, confidence flags, and reasoning never go to OpenAI. Drafts remain in browser storage; submitted answers and reasoning are stored in SQLite. Feedback explains questions and options and does not evaluate your reasoning.
+OpenAI receives only mode, difficulty, exercise schema, and generation instructions, with response storage disabled. Connection checks retrieve model metadata. Learner answers, confidence flags, and reasoning remain local. Drafts use browser storage; submitted results use SQLite. Feedback explains questions and does not evaluate learner reasoning.
 
-Private fixtures, answer keys, and provider code are included only in the API image. Ready responses contain metadata only. In-progress responses expose public questions and passages only. Grading is deterministic; the first accepted result and original timestamps survive retries and restarts. See [the v1 API contract](docs/api-contract.md).
-
-## Checks
-
-With fixture-mode Compose running, build and run the test container on its network:
-
-```powershell
-docker build -f Dockerfile.test -t reading-room-tests .
-docker run --rm --network toeic-helper-wrapper_default -e BASE_URL=http://web -e WEB_PORT=8080 reading-room-tests
-```
-
-Use the app's configured `WEB_PORT` in that command (for example `18080`). The test runner forwards its internal loopback port to `web`, so origin checks remain active without publishing another host port. Use a disposable fixture deployment when the main app has a different provider selected. For a different Compose project name, substitute `<project>_default`. The temporary test container is not an additional Compose service. Tests cover lessons, drafts/timers, grading, OAuth/JWKS, encrypted sessions, rotation, quotas, and real Chromium redirects through a local mock identity server. They do not consume a real subscription or prove live account eligibility. Mount a local directory at `/app/test-results` to retain screenshots/traces.
-
-For development with Node.js 24: `npm ci`, `npm run build`, and `npm test`. Browser tests use `npx playwright install chromium` followed by `npm run test:e2e` against the running Compose app. Playwright reads `WEB_PORT` from the shell or project `.env`, with the same `8080` default as Compose. `BASE_URL` overrides the whole test URL (as in the Docker command above); the internal Compose address `http://web` is independent of the host port.
-
-Production image builds and `docker compose config --quiet` validate the deployment. OpenAI response/error handling is tested without credentials; a live OpenAI generation requires your own key and model access.
-
-See [the verification record](docs/verification.md) for the checks completed and the local preview port used during implementation.
+Private fixtures, answer keys, and provider code are included only in the API image. Ready responses contain metadata; in-progress responses expose public questions and passages. Grading is deterministic: the first accepted result and original timestamps survive retries and restarts. See the [API contract](docs/api-contract.md).

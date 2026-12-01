@@ -29,6 +29,7 @@ services:
     depends_on:
       api:
         condition: service_healthy
+        restart: true
     restart: unless-stopped
 volumes:
   reading_data:

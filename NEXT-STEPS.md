@@ -1,6 +1,6 @@
 # Next steps: use a ChatGPT subscription for lesson generation
 
-Recorded on December 1, 2026. **Planning only: implement after the user asks again following the usage reset.** No subscription sign-in or billing changes have been implemented.
+Recorded on December 1, 2026. **Step 1 is complete:** see the [prerequisite review](docs/chatgpt-subscription-readiness.md) for verified protocol requirements, Docker/callback design, eligibility limits, and remaining live checks. Subscription provider implementation starts at step 2; no subscription sign-in or billing changes have been implemented.
 
 ## Goal
 
@@ -30,7 +30,7 @@ Do not enroll the user in billing, activate recharge, or switch funding methods 
 
 ## Implementation plan
 
-1. Re-read the current official sign-in, session, model, and error documentation. Confirm the local Docker/browser architecture is supported and identify any eligibility limitations before presenting a working subscription option.
+1. **Completed December 1, 2026:** re-read the official sign-in, session, model, and error documentation and review the local Docker/browser architecture. The documented loopback callback can fit the existing configurable port and proxy; account/private-client admission and live Structured Output generation remain unverified. See the [step 1 findings](docs/chatgpt-subscription-readiness.md).
 2. Add an explicit subscription provider alongside the existing API-key and fixture modes. A possible configuration name is `QUESTION_PROVIDER=chatgpt`; this value is a proposal, not currently supported.
 3. Add a **Continue with ChatGPT** action. Request identity and plan-usage permission separately; a successful login alone must not enable generation. Handle declined consent and ineligible accounts clearly.
 4. Implement the supported OAuth flow with state, nonce, PKCE, verified identity, and granted-scope checks. Persist a stable host identifier and the issued client ID so container restarts and later sign-ins reuse the registration. Do not copy credentials from the Codex app or browser storage.

@@ -4,6 +4,8 @@ A personal TOEIC Reading practice app: Angular 21, NestJS 11, shared Zod runtime
 
 Planned follow-up: [Next steps — ChatGPT subscription sign-in](NEXT-STEPS.md). This integration is documented for later implementation and is not yet available in the app.
 
+Step 1 is complete: [subscription integration prerequisite review](docs/chatgpt-subscription-readiness.md), including the Docker callback design and eligibility limitations. The next implementation step is the explicit subscription provider.
+
 ## Launch
 
 Install and start Docker Desktop with Linux containers. No host Node.js installation is needed.

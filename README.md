@@ -2,6 +2,8 @@
 
 A personal TOEIC Reading practice app: Angular 21, NestJS 11, shared Zod runtime schemas, and volume-backed SQLite. Original practice material, not an official ETS product.
 
+Planned follow-up: [Next steps — ChatGPT subscription sign-in](NEXT-STEPS.md). This integration is documented for later implementation and is not yet available in the app.
+
 ## Launch
 
 Install and start Docker Desktop with Linux containers. No host Node.js installation is needed.

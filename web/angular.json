@@ -10,6 +10,7 @@
           "options": {
             "browser": "src/main.ts", "index": "src/index.html", "tsConfig": "tsconfig.json",
             "styles": ["src/styles.css"], "outputPath": "../dist/web",
+            "optimization": { "scripts": true, "styles": { "minify": true, "inlineCritical": false }, "fonts": false },
             "budgets": [{"type":"initial","maximumWarning":"700kB","maximumError":"1MB"}]
           }
         }

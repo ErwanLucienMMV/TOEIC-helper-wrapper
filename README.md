@@ -13,6 +13,8 @@ docker compose up --build
 
 Open **http://127.0.0.1:8080**. On macOS/Linux, use `cp .env.example .env` for the first command. Defaults work without a `.env` too.
 
+Port 8080 must be free. If another local service uses it, stop that service before starting the default configuration.
+
 - **Fixture mode:** keep `QUESTION_PROVIDER=fixture`. All six mode/difficulty combinations work without credentials or runtime internet access after building. Fixtures are a small, repeatable practice set; new lessons reuse their content.
 - **OpenAI mode:** set `QUESTION_PROVIDER=openai`, a real `OPENAI_API_KEY`, and `OPENAI_MODEL` in your ignored `.env`. The example model is `gpt-4.1-mini`; choose a model available to your account that supports the Responses API and Structured Outputs. Run `docker compose up --build` again after changes. Only generation requires an internet connection.
 
@@ -44,3 +46,5 @@ If you set a different Compose project name, substitute its `<project>_default` 
 For development with Node.js 24: `npm ci`, `npm run build`, and `npm test`. Browser tests use `npx playwright install chromium` followed by `npm run test:e2e` against the running Compose app.
 
 Production image builds and `docker compose config --quiet` validate the deployment. OpenAI response/error handling is tested without credentials; a live OpenAI generation requires your own key and model access.
+
+See [the verification record](docs/verification.md) for the checks completed and the local preview port used during implementation.

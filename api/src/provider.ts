@@ -7,12 +7,13 @@ import { AppError } from './errors';
 
 export interface QuestionProvider { generate(config: CreateAttempt): Promise<Exercise>; }
 export class Provider implements QuestionProvider {
+  constructor(private readonly makeClient: (options: ConstructorParameters<typeof OpenAI>[0]) => Pick<OpenAI, 'responses'> = options => new OpenAI(options)) {}
   async generate(config: CreateAttempt): Promise<Exercise> {
     const provider = process.env.QUESTION_PROVIDER ?? 'fixture';
     if (provider === 'fixture') return fixture(config);
     if (provider !== 'openai') throw new AppError(503, 'PROVIDER_CONFIG', 'Choose fixture or openai as the question provider.');
     if (!process.env.OPENAI_API_KEY || !process.env.OPENAI_MODEL) throw new AppError(503, 'PROVIDER_CONFIG', 'Set OPENAI_API_KEY and OPENAI_MODEL in the API configuration, or choose fixture mode.');
-    const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: 120_000, maxRetries: 0 });
+    const client = this.makeClient({ apiKey: process.env.OPENAI_API_KEY, timeout: 120_000, maxRetries: 0 });
     try {
       const response = await client.responses.parse({
         model: process.env.OPENAI_MODEL, store: false, max_output_tokens: 12000,

@@ -102,6 +102,7 @@ export class AppComponent implements OnInit, OnDestroy {
     await this.perform(async () => {
       const config = createAttemptSchema.parse({ mode: this.mode, difficulty: this.difficulty });
       this.setAttempt(await this.request('/attempts', attemptSchema, config));
+      this.focusHeading();
     });
   }
   async start() {
@@ -118,6 +119,10 @@ export class AppComponent implements OnInit, OnDestroy {
     if (attempt) this.save(draftKey(attempt.attemptId), JSON.stringify(Object.values(this.answers())));
   }
   choose(id: string, value: OptionId) { this.change(id, { selectedOptionId: value }); }
+  closeConfirmation() {
+    this.confirming.set(false);
+    setTimeout(() => document.getElementById('submit-answers')?.focus());
+  }
   async submit() {
     if (this.unanswered() && !this.confirming()) { this.confirming.set(true); setTimeout(() => document.getElementById('confirm-submit')?.focus()); return; }
     this.confirming.set(false);

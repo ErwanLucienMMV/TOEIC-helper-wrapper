@@ -3,6 +3,7 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException } from '@nestjs/co
 export class AppError extends HttpException {
   constructor(status: number, code: string, message: string, retryable = false) {
     super({ error: { code, message, retryable } }, status);
+    this.message = message;
   }
 }
 @Catch()

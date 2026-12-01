@@ -4,8 +4,12 @@ test('complete fixture lesson, draft/timer restoration, blanks, guesses, reasoni
   const privateFields = /correctOptionId|distractorNotes|explanation|evidence/;
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
+  page.on('console', message => { if (message.type() === 'error' && /Content Security Policy/i.test(message.text())) errors.push(message.text()); });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: /A fresh page/ })).toBeVisible();
+  await expect(page.locator('.setup-grid')).toHaveCSS('display', 'grid');
+  const frontendAsset = await (await page.request.get('/main.js')).text();
+  expect(frontendAsset).not.toMatch(/OPENAI_API_KEY|test-only-placeholder|The adverb|Please submit your expense report/);
   await page.screenshot({ path: 'test-results/home-desktop.png', fullPage: true });
   const created = page.waitForResponse(r => r.url().endsWith('/api/v1/attempts') && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Prepare lesson' }).click();
@@ -41,6 +45,7 @@ test('complete fixture lesson, draft/timer restoration, blanks, guesses, reasoni
   await expect(page.getByRole('alertdialog')).toBeVisible();
   await page.getByRole('button', { name: 'Keep practicing' }).click();
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Submit answers' })).toBeFocused();
   await page.getByRole('button', { name: 'Submit answers' }).click();
   const submission = page.waitForResponse(r => r.url().endsWith('/submit'));
   await page.getByRole('button', { name: 'Submit anyway' }).click();
@@ -78,6 +83,7 @@ test('mobile layout, single-part challenging lesson and keyboard controls', asyn
   await page.goto('/');
   await page.getByLabel('Lesson type').selectOption('part7');
   await page.getByRole('radio', { name: 'Challenging', exact: true }).check();
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: 'test-results/home-mobile.png', fullPage: true });
   await page.getByRole('button', { name: 'Prepare lesson' }).click();
   await page.getByRole('button', { name: 'Start lesson', exact: true }).click();

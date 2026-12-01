@@ -1,0 +1,23 @@
+# Verification
+
+Verified locally on December 1, 2026 using production Docker images and Chromium.
+
+| Check | Result |
+| --- | --- |
+| Angular production build and NestJS TypeScript build | Passed |
+| Compose configuration | Exactly `web` and `api`; only loopback `8080` published; API private; SQLite volume configured |
+| API, schema, persistence, provider tests | 6 passed |
+| Real-browser acceptance flows | 3 passed, also on an internal Docker network without internet access |
+| Desktop/mobile screenshot review | Passed after correcting the production stylesheet loader to work with CSP |
+| Production dependency audit | No known vulnerabilities reported |
+| Live OpenAI generation | **Unverified: no credentials used** |
+
+The API tests cover all six mode/difficulty fixtures, question counts, invalid options and evidence, generation time exclusion, original Start timestamp, blanks, guesses, reasoning, runtime request validation, duplicate/unknown question rejection, concurrent/changed Submit retries, invalid transitions, JSON errors, failure recovery, and reopening SQLite. Provider tests use a mocked SDK client to verify Structured Output request configuration and handling for refusals, incomplete/invalid responses, timeouts, rate limits, connection errors, and denied access. They do not prove live model availability or generation quality.
+
+Chromium completes a mixed lesson with one blank, a correct but unsure answer, and reasoning. It checks Ready privacy, hidden question content until Start, draft and timer recovery after refresh, unanswered count, confirmation cancellation and acceptance, score, exact evidence, immutable retries, result recovery, and creating another lesson. Separate flows check retry after a provider failure and a mobile challenging Part 7 lesson with keyboard selection. The complete flows were run against containers on `internal: true`, using already-built images and no API key.
+
+A separate check submitted a fixture attempt, restarted the deployed API container, and verified the exact saved result. Served JavaScript and CSS were checked for private fixture content and credential configuration; the browser suite also guards the JavaScript asset and checks that the layout stylesheet applies.
+
+Port 8080 was occupied by an existing Matcha frontend on this machine. Preview checks used a temporary Compose override on **http://127.0.0.1:18080**, without stopping Matcha. The committed deployment still publishes only **127.0.0.1:8080** as required. Free port 8080 before using the default launch command. Test containers and the offline test volume are separate from the preview data.
+
+See [README](../README.md) for reproducible build and test commands.
